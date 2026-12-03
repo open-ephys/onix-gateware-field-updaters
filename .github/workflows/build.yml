@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hub-tools:
+    # Pinned rather than windows-latest so the image only changes on purpose.
+    # It has the v143 (MSVC 14.44) toolset that bf_prep uses.
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: microsoft/setup-msbuild@v3
+
+      - name: Build bf_prep
+        run: msbuild hub-tools/bf_prep/bf_prep.sln /p:Configuration=Release /p:Platform=x64 /m /nologo
+
+      - name: Build hub updater
+        run: dotnet build hub-tools/CSHubUpdater/CSHubUpdater.sln -c Release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hub-tools-x64
+          if-no-files-found: error
+          path: |
+            hub-tools/bf_prep/x64/Release/bf_prep.exe
+            hub-tools/CSHubUpdater/CSHubUpdater/bin/x64/Release/net8.0-windows/
