@@ -1,15 +1,3 @@
-*.*
-!.gitignore
-!*.c
-!*.cpp
-!*.h
-!*.hpp
-!*.dll
-!*.lib
-!*.sln
-!*.vcxproj
-!*.filters
-
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/
@@ -17,10 +5,38 @@
 [Rr]eleases/
 x64/
 x86/
+[Aa][Rr][Mm]64/
 bld/
 [Bb]in/
 [Oo]bj/
 [Ll]og/
+[Aa]rtifacts/
+TestResults/
 
-# Visual Studio 2015/2017 cache/options directory
+# Visual Studio and Rider
 .vs/
+.idea/
+*.suo
+*.user
+!hub-tools/CSHubUpdater/CSHubUpdater/CSHubUpdater.csproj.user
+*.VC.db
+*.VC.opendb
+ipch/
+*.aps
+*.ncb
+*.opensdf
+*.sdf
+*.ipdb
+*.iobj
+*.pdb
+*.ilk
+*.tlog
+
+# NuGet
+*.nupkg
+packages/
+
+# Firmware images: never committed; tests generate their own
+*.bit
+*.rpd
+*.onix
