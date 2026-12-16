@@ -1,3 +1,13 @@
+## Download
+
+Each [release](https://github.com/open-ephys/onix-gateware-field-updaters/releases)
+has two programs for 64-bit Windows, which run without installing anything:
+
+- `OnixHubUpdater.exe`: the hub updater, which writes firmware to a headstage.
+  It is a single file with .NET and liboni built in, so it is large (about
+  70 MB) and takes a moment to start the first time.
+- `bf_prep.exe`: prepares a firmware file for the updater.
+
 ## Usage
 
 To prepare and update firmware updates to ONIX headstages and hubs, follow these
@@ -119,5 +129,26 @@ dotnet test OnixHubUpdater/OnixHubUpdater.sln -c Release
 
 The tests run without hardware: they use a simulated hub and liboni's test
 driver. The `bf_prep` round-trip tests need a Release x64 build of `bf_prep`;
-they are skipped without one. Before a release, also run the
-[hardware test checklist](OnixHubUpdater/HARDWARE-TESTING.md).
+they are skipped without one.
+
+The released updater is a single self-contained exe. To build it locally:
+
+```
+dotnet publish OnixHubUpdater/OnixHubUpdater/OnixHubUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
+```
+
+The exe extracts its contents, liboni and its drivers included, to a temporary
+folder when it starts, and adds that folder to the DLL search path so that
+liboni can load its drivers.
+
+### Making a release
+
+1. Run the [hardware test checklist](OnixHubUpdater/HARDWARE-TESTING.md) on a
+   build of the commit to release. CI's `hub-tools-x64` artifact has exes
+   built as a release's are, with version 0.0.0-dev.
+2. Tag the commit with the version and push the tag, for example
+   `git tag v1.2.3` and `git push origin v1.2.3`.
+3. CI builds and tests both programs, sets the updater's version from the tag
+   (it shows in the title bar), and attaches `OnixHubUpdater.exe` and
+   `bf_prep.exe` to a draft release for the tag.
+4. Check the draft release and its notes on GitHub, then publish it.

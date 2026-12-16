@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace OnixHubUpdater
@@ -60,11 +61,17 @@ namespace OnixHubUpdater
             }
         }
 
+        /// <summary>
+        /// The updater's version: a release's tag, or 0.0.0-dev for a local build.
+        /// </summary>
+        internal static string Version { get; } = typeof(UpdaterApp).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+
         internal UpdaterApp(UpdaterOptions? options = null)
         {
             InitializeComponent();
             this.options = options ?? new();
-            Text += this.options.TitleSuffix;
+            Text += $" {Version}{this.options.TitleSuffix}";
         }
 
         void UpdaterApp_Load(object? sender, EventArgs e)
