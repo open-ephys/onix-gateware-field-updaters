@@ -48,7 +48,7 @@ succesful using the `H` command.
 
 ## Updating with the hub updater
 
-The hub updater (`CSHubUpdater`) writes a firmware file prepared with `bf_prep`
+The hub updater (`OnixHubUpdater`) writes a firmware file prepared with `bf_prep`
 to a headstage connected to an ONIX controller. Everything happens in one
 window, in three steps:
 
@@ -123,15 +123,15 @@ not start again. Instead:
 
 ## Hub updater development
 
-The hub updater (`CSHubUpdater`) is a .NET 8 Windows Forms app. It builds for
+The hub updater (`OnixHubUpdater`) is a .NET 8 Windows Forms app. It builds for
 x64 only.
 
 ```
-dotnet build CSHubUpdater/CSHubUpdater.sln -c Release
-dotnet test CSHubUpdater/CSHubUpdater.sln -c Release
+dotnet build OnixHubUpdater/OnixHubUpdater.sln -c Release
+dotnet test OnixHubUpdater/OnixHubUpdater.sln -c Release
 ```
 
 The tests run without hardware: they use a simulated hub and liboni's test
 driver. The `bf_prep` round-trip tests need a Release x64 build of `bf_prep`;
 they are skipped without one. Before a release, also run the
-[hardware test checklist](CSHubUpdater/HARDWARE-TESTING.md).
+[hardware test checklist](OnixHubUpdater/HARDWARE-TESTING.md).
