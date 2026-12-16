@@ -1,0 +1,133 @@
+using static CSHubUpdater.Tests.OnixHubTestHelpers;
+
+namespace CSHubUpdater.Tests
+{
+    public sealed class OnixHubLifecycleTests
+    {
+        const int PortFunctionOption = (int)oni.ONIXOption.PORTFUNC;
+
+        [Theory]
+        [InlineData(2, typeof(OnixHubHS64))]
+        [InlineData(4, typeof(OnixHubRHS2116))]
+        public async Task ChoosesPowerUpAlgorithmByHubId(ushort hubId, Type expected)
+        {
+            var fake = new FakeHub(hubId: hubId);
+
+            using var hub = await Connect(fake);
+
+            Assert.IsType(expected, hub);
+        }
+
+        [Fact]
+        public async Task RejectsUnsupportedHubIdWithoutOpeningHardware()
+        {
+            bool opened = false;
+
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() => OnixHub.CreateFromHubInfoAsync(
+                () => { opened = true; return new FakeHub(); }, 0, 99, new InstantTiming()));
+
+            Assert.Contains("not supported", ex.Message);
+            Assert.False(opened);
+        }
+
+        [Fact]
+        public async Task ReadsHubIdentity()
+        {
+            var fake = new FakeHub(hubId: 4) { HwRevision = 0x0201, FwVersion = 0x0005, SafeFwVersion = 0x0002 };
+
+            using var hub = await Connect(fake);
+
+            Assert.Equal(4, hub.HubId);
+            Assert.Equal(0x0201, hub.HwRevision);
+            Assert.Equal(0x0005, hub.FwVersion);
+            Assert.Equal(0x0002, hub.SafeFwVersion);
+            Assert.False(hub.SafeFirmware);
+        }
+
+        [Fact]
+        public async Task ReportsHubRunningSafeFirmware()
+        {
+            var fake = new FakeHub(hubId: 4) { SafeFirmware = true };
+
+            using var hub = await Connect(fake);
+
+            Assert.True(hub.SafeFirmware);
+            Assert.Equal(4, hub.HubId);
+        }
+
+        [Fact]
+        public async Task RejectsHubThatReportsDifferentId()
+        {
+            // The file is for hub 4 (Rhs2116), but the headstage reports hub 2
+            var fake = new FakeHub(hubId: 2);
+
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() => Connect(fake, hubId: 4));
+
+            Assert.Contains("Invalid Hub detected", ex.Message);
+            Assert.Equal(0u, fake.PortVoltageWrites[^1]);
+            Assert.True(fake.IsDisposed);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public async Task AddressesTheSelectedPort(int portIndex)
+        {
+            var fake = new FakeHub(portIndex: portIndex);
+
+            using var hub = await Connect(fake, portIndex);
+
+            Assert.Equal(fake.HubId, hub.HubId);
+        }
+
+        [Fact]
+        public async Task DisposePowersDownPortAndReleasesContext()
+        {
+            var fake = new FakeHub();
+            var hub = await Connect(fake);
+
+            hub.Dispose();
+
+            Assert.Equal(0u, fake.PortVoltageWrites[^1]);
+            Assert.Equal(0, fake.CustomOptions[PortFunctionOption]);
+            Assert.True(fake.IsDisposed);
+        }
+
+        [Fact]
+        public async Task DisposeReleasesContextWhenPowerDownFails()
+        {
+            var fake = new FakeHub();
+            var hub = await Connect(fake);
+            fake.PortWritesFail = true;
+
+            hub.Dispose();
+
+            Assert.True(fake.IsDisposed);
+        }
+
+        [Fact]
+        public async Task ConnectFailureReportsOriginalErrorAndReleasesContext()
+        {
+            var fake = new FakeHub { PortWritesFail = true };
+
+            var ex = await Assert.ThrowsAsync<FakeRegisterException>(() => Connect(fake));
+
+            Assert.Equal("Port controller write failed.", ex.Message);
+            Assert.True(fake.IsDisposed);
+        }
+
+        [Fact]
+        public async Task RestartPowerCyclesAndRereadsFirmwareVersion()
+        {
+            var fake = new FakeHub { LocksAt = register => register >= 37 };
+            using var hub = await Connect(fake);
+            uint operating = fake.PortVoltageWrites[^1];
+            fake.OnPowerUp = f => f.FwVersion = 0x0006;
+
+            await hub.RestartHeadstage();
+
+            Assert.Equal([33, 0, operating], fake.PortVoltageWrites[^3..]);
+            Assert.Equal(0x0006, hub.FwVersion);
+        }
+    }
+}

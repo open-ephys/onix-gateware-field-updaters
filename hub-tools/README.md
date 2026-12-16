@@ -45,3 +45,18 @@ hub_programmer <driver> <slot> <hub index> <binary_image>
 
 After power cycling the headstage, use `oni-repl` to verify the update was
 succesful using the `H` command.
+
+## Hub updater development
+
+The hub updater (`CSHubUpdater`) is a .NET 8 Windows Forms app. It builds for
+x64 only.
+
+```
+dotnet build CSHubUpdater/CSHubUpdater.sln -c Release
+dotnet test CSHubUpdater/CSHubUpdater.sln -c Release
+```
+
+The tests run without hardware: they use a simulated hub and liboni's test
+driver. The `bf_prep` round-trip tests need a Release x64 build of `bf_prep`;
+they are skipped without one. Before a release, also run the
+[hardware test checklist](CSHubUpdater/HARDWARE-TESTING.md).

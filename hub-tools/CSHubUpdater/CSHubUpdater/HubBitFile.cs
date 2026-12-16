@@ -78,6 +78,12 @@ namespace CSHubUpdater
                 throw new InvalidDataException($"Unextpected file version. Expected {HeaderVersion} but reported {header.Version}.");
             }
 
+            // NB: Check this first, so that the sum below cannot overflow
+            if (header.Length > MaxFileSize)
+            {
+                throw new InvalidDataException("Reported firmware length is greater than supported.");
+            }
+
             if ((ulong)streamLength < (header.Length + (ulong)HeaderSize))
             {
                 throw new InvalidDataException("File size is smaller than reported.");

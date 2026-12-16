@@ -15,7 +15,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Keep in step with the version in CSHubUpdater.Tests.csproj -->
     <PackageReference Include="clroni" Version="6.3.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CSHubUpdater.Tests" />
   </ItemGroup>
 
 </Project>
