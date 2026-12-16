@@ -15,13 +15,13 @@ namespace CSHubUpdater.Tests
         [Fact]
         public async Task Rhs2116ScansUpUntilLockThenAddsTwoVolts()
         {
-            var fake = new FakeHub(hubId: 4) { LocksAt = register => register >= 37 };
+            var fake = new FakeHub(hubId: 4) { LocksAt = register => register >= 38 };
 
             using var hub = await Connect(fake);
 
             // Each step powers down for 500 ms before applying the next voltage
-            Assert.Equal([Reset, 0, 33, 0, 35, 0, 37, 0, 57], fake.PortVoltageWrites);
-            Assert.Equal(5.7, hub.Voltage, precision: 6);
+            Assert.Equal([Reset, 0, 36, 0, 38, 0, 58], fake.PortVoltageWrites);
+            Assert.Equal(5.8, hub.Voltage);
         }
 
         [Fact]
@@ -32,8 +32,8 @@ namespace CSHubUpdater.Tests
             var ex = await Assert.ThrowsAsync<IOException>(() => Connect(fake));
 
             Assert.Equal("Unable to open hub", ex.Message);
-            // The scan stops at 4.3 V: 4.5 V is past the 4.4 V limit
-            Assert.Equal([Reset, 0, 33, 0, 35, 0, 37, 0, 39, 0, 41, 0, 43, 0, 0], fake.PortVoltageWrites);
+            // The scan includes 4.8 V, which accumulating 0.2 V steps skipped
+            Assert.Equal([Reset, 0, 36, 0, 38, 0, 40, 0, 42, 0, 44, 0, 46, 0, 48, 0, 0], fake.PortVoltageWrites);
             Assert.True(fake.IsDisposed);
         }
 
@@ -87,14 +87,15 @@ namespace CSHubUpdater.Tests
         }
 
         [Fact]
-        public async Task Hs64ScalesFromMinimumWhenLinkNeverDrops()
+        public async Task Hs64ScalesFromOneStepBelowMinimumWhenLinkNeverDrops()
         {
             var fake = new FakeHub(hubId: 2) { LocksAt = _ => true };
 
             using var hub = await Connect(fake);
 
-            // The scan ends at 3.3 V, then 1.4 × 3.3 V + 2.0 V = 6.62 V
-            Assert.Equal([33u, 33u, 0u, 66u], fake.PortVoltageWrites[^4..]);
+            // The scan ends at 3.3 V, then scales from one step below it:
+            // 1.4 × 3.1 V + 2.0 V = 6.34 V
+            Assert.Equal([33u, 33u, 0u, 63u], fake.PortVoltageWrites[^4..]);
         }
 
         [Fact]

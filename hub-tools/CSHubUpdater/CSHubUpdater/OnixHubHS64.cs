@@ -12,47 +12,59 @@ namespace CSHubUpdater
     {
         protected override async Task<double?> PowerHub()
         {
-            // NB: The scan counts in tenths of a volt, the port controller's
-            // resolution, so that every step is exact. Accumulating volts in
-            // a double drifts below the intended voltages.
-            const int ChargeTenths = 100;
-            const int MinTenths = 33;
-            const int MaxTenths = 65;
-            const int StepTenths = 2;
+            // NB: Follows ConfigureHeadstage64 in bonsai-onix1
+            const double ChargeVoltage = 10.0;
+            const double MinVoltage = 3.3;
+            const double MaxVoltage = 6.5;
+            const double VoltageIncrement = 0.2;
 
             SetVoltage(0.0);
             Timing.Sleep(1000);
 
-            SetVoltage(ChargeTenths / 10.0);
+            // Start with brief high voltage to charge caps
+            SetVoltage(ChargeVoltage);
             Timing.Sleep(10);
 
-            // NB: If the link never drops, scale from the lowest scan voltage
-            int droppedAt = MinTenths;
-            for (int tenths = MaxTenths; tenths >= MinTenths; tenths -= StepTenths)
+            // Ramp voltage down to find the highest voltage at which the link
+            // is lost. If the link holds down to MinVoltage, use one step
+            // below MinVoltage.
+            double lostAt = MaxVoltage;
+            bool lockLost = false;
+            foreach (var searchVoltage in SearchVoltages(MaxVoltage, MinVoltage, -VoltageIncrement))
             {
-                SetVoltage(tenths / 10.0);
+                lostAt = searchVoltage;
+                SetVoltage(lostAt);
                 Timing.Sleep(200);
                 if (!CheckLinkState())
                 {
-                    if (tenths == MaxTenths)
+                    if (lostAt == MaxVoltage)
                     {
                         return null;
                     }
-                    droppedAt = tenths;
+
+                    lockLost = true;
                     break;
                 }
             }
 
-            SetVoltage(MinTenths / 10.0);
+            if (!lockLost)
+            {
+                lostAt = Math.Round(MinVoltage - VoltageIncrement, 1);
+            }
+
+            SetVoltage(MinVoltage);
             Timing.Sleep(100);
             SetVoltage(0);
             await Timing.Delay(1000);
 
-            // NB: Empirical from tethers of different lengths in order to get 5.0V to 5.3V at headstage
-            double voltage = Math.Round(1.4 * (droppedAt / 10.0) + 2.0, 1, MidpointRounding.AwayFromZero);
+            // NB: Empirical from tethers of different lengths. Targets 5.0 V
+            // to 5.3 V at the headstage, which gives full operation while
+            // staying below the 5.5 V absolute maximum rating of its
+            // components. Rounded to the voltage the port applies.
+            double voltage = Math.Round(lostAt + 0.4 * lostAt + 2.0, 1, MidpointRounding.AwayFromZero);
             if (voltage > MaxPortVoltage)
             {
-                throw new IOException($"The headstage lost its link at {droppedAt / 10.0:0.0} V, so it needs a port " +
+                throw new IOException($"The headstage lost its link at {lostAt:0.0} V, so it needs a port " +
                     $"voltage of {voltage:0.0} V, more than the {MaxPortVoltage:0} V limit. " +
                     "Check the tether and its connections.");
             }

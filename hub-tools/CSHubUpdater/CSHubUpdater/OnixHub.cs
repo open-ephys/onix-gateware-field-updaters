@@ -115,11 +115,33 @@ namespace CSHubUpdater
             {
                 throw new ArgumentException("Hub voltage must be between 0 and 10");
             }
-            // NB: Round rather than truncate. A voltage built from sums of
-            // tenths can fall just below the intended value (for example,
-            // 5.8999999999999995), and truncating would apply 0.1 V less.
-            uint param = (uint)Math.Round(voltage * 10, MidpointRounding.AwayFromZero);
-            registers.WriteRegister(controlDeviceAddr, (uint)ControlRegisterAddress.PWR, param);
+            registers.WriteRegister(controlDeviceAddr, (uint)ControlRegisterAddress.PWR, ToPortVoltageRegister(voltage));
+        }
+
+        // NB: From bonsai-onix1 (ConfigurePortController). The PWR register
+        // holds the port voltage in tenths of a volt. Round rather than
+        // truncate, so that a computed voltage slightly below a tenth because
+        // of floating-point error (e.g. 4.0 + 0.1 + 0.1 = 4.199999999999999)
+        // is not applied 0.1 V low.
+        protected internal static uint ToPortVoltageRegister(double voltage)
+        {
+            return (uint)Math.Round(voltage * 10, MidpointRounding.AwayFromZero);
+        }
+
+        // NB: From bonsai-onix1 (ConfigurePortController). Counts steps with
+        // an integer so that floating-point error cannot accumulate and skip
+        // the last voltage. The steps never pass last: if the range is not a
+        // whole number of increments, the search ends at the last step before
+        // it. Each voltage is rounded to the 0.1 V resolution of the port
+        // voltage.
+        protected internal static IEnumerable<double> SearchVoltages(double first, double last, double increment)
+        {
+            const double Tolerance = 1e-6;
+            var count = (int)Math.Floor((last - first) / increment + Tolerance);
+            for (int i = 0; i <= count; i++)
+            {
+                yield return Math.Round(first + i * increment, 1);
+            }
         }
 
         public void Dispose()

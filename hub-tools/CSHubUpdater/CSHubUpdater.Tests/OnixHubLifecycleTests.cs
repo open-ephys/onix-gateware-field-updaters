@@ -133,7 +133,7 @@ namespace CSHubUpdater.Tests
             // Powers down for a second, then connects as before: power down
             // (ResetHardware) and the same power-up scan
             Assert.Equal(["pwr 0", "delay 1000"], fake.Events[eventsBefore..(eventsBefore + 2)]);
-            uint[] restart = [0, 0, 0, 33, 0, 35, 0, 37, 0, operating];
+            uint[] restart = [0, 0, 0, 36, 0, 38, 0, operating];
             Assert.Equal(restart, fake.PortVoltageWrites[writesBefore..]);
             // Refreshes before and after powering up, as when connecting
             Assert.Equal(refreshesBefore + 2, fake.RefreshCount);
