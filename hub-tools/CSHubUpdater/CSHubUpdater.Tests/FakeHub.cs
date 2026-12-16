@@ -97,6 +97,11 @@ namespace CSHubUpdater.Tests
         /// </summary>
         public List<string> Events { get; } = [];
 
+        /// <summary>
+        /// LINKSTATE bits to report in place of the simulated link, if set.
+        /// </summary>
+        public uint? LinkStateOverride { get; set; }
+
         bool IsLocked => ExternalSupply || (portVoltage > 0 && LocksAt(portVoltage));
 
         public uint ReadRegister(uint deviceAddress, uint registerAddress)
@@ -107,7 +112,7 @@ namespace CSHubUpdater.Tests
                 return (ControlRegisterAddress)registerAddress switch
                 {
                     ControlRegisterAddress.PWR => portVoltage,
-                    ControlRegisterAddress.LINKSTATE => IsLocked ? LinkLock | LinkPass : 0,
+                    ControlRegisterAddress.LINKSTATE => LinkStateOverride ?? (IsLocked ? LinkLock | LinkPass : 0),
                     _ => throw new FakeRegisterException($"Port controller register {registerAddress} is not simulated."),
                 };
             }
