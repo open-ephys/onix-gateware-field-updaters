@@ -29,6 +29,12 @@ namespace CSHubUpdater
 
         public bool HasBackupImage => false;
 
+        public async Task<LinkTestResult> TestLink(IProgress<TimeSpan>? remaining = null)
+        {
+            await Task.Delay(1000);
+            return new LinkTestResult(TimeSpan.FromSeconds(1), 1000);
+        }
+
         public void Dispose()
         {
             Debug.WriteLine("hub dispose");

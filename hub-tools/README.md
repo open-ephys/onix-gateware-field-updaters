@@ -54,6 +54,12 @@ different headstage or hardware revision. It also refuses a file whose firmware
 version is not newer than the headstage's, unless the headstage is running its
 backup firmware.
 
+Before each write, including a retry, the updater tests the link to the
+headstage for 5 s, or 10 s for a headstage without a backup image. The test
+repeatedly checks that the link is locked and reads hub registers whose values
+are fixed. It stops at the first register error, changed value or loss of lock,
+and then nothing is written.
+
 If a write fails, the updater keeps the headstage powered and offers to write
 it again. The headstage keeps running its current firmware until it is powered
 down, so a retry can usually recover it. If it is powered down before a write

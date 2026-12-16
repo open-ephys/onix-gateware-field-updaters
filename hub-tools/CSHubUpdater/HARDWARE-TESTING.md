@@ -49,7 +49,14 @@ Supported headstages: Headstage 64 (hub ID 2), Headstage Rhs2116 (hub ID 4).
 - [ ] After power-cycling the headstage, it runs the new firmware (for example,
       check the version with `oni-repl` or acquire data in Bonsai).
 - [ ] During a write and the restart after it, the dialog warns not to turn
-      off or unplug the headstage, and Alt+F4 does not close it.
+      off or unplug the headstage, and Alt+F4 does not close it. On Headstage
+      64, the warning adds that it has no backup image.
+- [ ] Pressing Program first tests the link, counting down the time left: 5 s
+      on Headstage Rhs2116, 10 s on Headstage 64. The "Update complete"
+      message reports the test's duration and register operations.
+- [ ] Disturb the link during the test (touch the RF path with a cable, or
+      unplug the tether). The test fails with a message that names the error,
+      nothing is erased, and Retry tests again.
 
 ### Failed writes
 

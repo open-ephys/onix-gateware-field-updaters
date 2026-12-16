@@ -20,6 +20,8 @@ namespace CSHubUpdater
         // the flash holds an incomplete image, which the headstage may not
         // start from once it is powered down.
         bool flashIncomplete = false;
+        // NB: The link test before the write that succeeded, if one did
+        LinkTestResult? lastLinkTest;
         int portIndex;
 
         readonly UpdaterOptions options;
@@ -50,7 +52,10 @@ namespace CSHubUpdater
         {
             if (isUpdating)
             {
-                writeWarningLabel.Text = "Updating. Do not turn off or unplug the headstage until the update finishes.";
+                writeWarningLabel.Text = hub.HasBackupImage
+                    ? "Updating. Do not turn off or unplug the headstage until the update finishes."
+                    : "Updating. Do not turn off or unplug the headstage until the update finishes: it has no " +
+                      "backup image, so if it is powered down during the write, it may need to be returned for repair.";
             }
             else if (flashIncomplete)
             {
@@ -82,7 +87,6 @@ namespace CSHubUpdater
                 // image
                 SetUpdating(false);
                 programButton.Text = "Retry";
-                statusLabel.Text = "Writing the firmware failed. The headstage is still powered: press Retry to write it again.";
                 return;
             }
 
@@ -140,8 +144,12 @@ namespace CSHubUpdater
             else
             {
                 statusLabel.Text = $"Update complete. The headstage is running firmware version {hub.FwVersion}.";
+                string linkTest = lastLinkTest is LinkTestResult test
+                    ? $"\n\nBefore the write, the link passed a {test.Duration.TotalSeconds:0} s test of " +
+                      $"{test.Operations:N0} register operations."
+                    : "";
                 MessageBox.Show("The firmware was written, and after restarting, the headstage is running " +
-                    $"firmware version {hub.FwVersion} in normal mode.", "Update complete",
+                    $"firmware version {hub.FwVersion} in normal mode.{linkTest}", "Update complete",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 Close();
             }
@@ -153,9 +161,16 @@ namespace CSHubUpdater
         /// <returns>Whether a write succeeded.</returns>
         async Task<bool> WriteFirmwareAsync(IProgress<int> progress)
         {
+            const string WriteFailed = "Writing the firmware failed. The headstage is still powered: press Retry to write it again.";
             while (true)
             {
                 progressUpdate.Value = 0;
+                if (await TestLinkAsync() is not LinkTestResult linkTest)
+                {
+                    return false;
+                }
+                lastLinkTest = linkTest;
+
                 statusLabel.Text = "Waiting for the headstage's programmer to be ready...";
                 try
                 {
@@ -179,13 +194,54 @@ namespace CSHubUpdater
                         case RetryChoice.RestartIntoBackup:
                             if (!await RestartIntoBackupAsync())
                             {
+                                statusLabel.Text = WriteFailed;
                                 return false;
                             }
                             break;
                         default:
+                            statusLabel.Text = WriteFailed;
                             return false;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Tests the link before a write, and explains a failure.
+        /// </summary>
+        /// <returns>The result, or null if the link failed.</returns>
+        async Task<LinkTestResult?> TestLinkAsync()
+        {
+            const string Testing = "Testing the link to the headstage";
+            statusLabel.Text = $"{Testing}...";
+            // NB: Progress posts reports to the UI thread, so one can arrive
+            // after the test ends. Ignore those.
+            bool testing = true;
+            var remaining = new Progress<TimeSpan>(left =>
+            {
+                if (testing)
+                {
+                    statusLabel.Text = $"{Testing}: {Math.Ceiling(left.TotalSeconds):0} s left...";
+                }
+            });
+            try
+            {
+                return await hub.TestLink(remaining);
+            }
+            catch (LinkTestException ex)
+            {
+                string flash = flashIncomplete
+                    ? "The headstage's flash still holds the incomplete image from the last write."
+                    : "The headstage's firmware is unchanged.";
+                statusLabel.Text = "The link test failed, so nothing was written. Check the tether, then press Retry.";
+                MessageBox.Show($"{ex.Message}\n\nNothing was written. {flash} " +
+                    "Check the tether and its connections, then press Retry.",
+                    "Link test failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return null;
+            }
+            finally
+            {
+                testing = false;
             }
         }
 

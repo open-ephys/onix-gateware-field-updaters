@@ -104,7 +104,20 @@ namespace CSHubUpdater.Tests
 
         bool IsLocked => ExternalSupply || (portVoltage > 0 && LocksAt(portVoltage));
 
+        /// <summary>
+        /// Called with each register read's device address, register address
+        /// and value, and returns the value to report. Lets a test change or
+        /// fail reads partway through an operation.
+        /// </summary>
+        public Func<uint, uint, uint, uint>? AlterRead { get; set; }
+
         public uint ReadRegister(uint deviceAddress, uint registerAddress)
+        {
+            var value = ReadRegisterValue(deviceAddress, registerAddress);
+            return AlterRead?.Invoke(deviceAddress, registerAddress, value) ?? value;
+        }
+
+        uint ReadRegisterValue(uint deviceAddress, uint registerAddress)
         {
             ThrowIfDisposed();
             if (deviceAddress == controlAddress)

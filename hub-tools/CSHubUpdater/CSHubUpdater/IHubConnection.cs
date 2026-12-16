@@ -31,6 +31,14 @@ namespace CSHubUpdater
         /// Reads the hub's identity and firmware versions again.
         /// </summary>
         void ReadInfo();
+
+        /// <summary>
+        /// Loads the link with register traffic for a set time, to check that
+        /// it is good enough to write firmware over.
+        /// </summary>
+        /// <param name="remaining">Reports the time left in the test.</param>
+        /// <exception cref="LinkTestException">The link failed the test.</exception>
+        Task<LinkTestResult> TestLink(IProgress<TimeSpan>? remaining = null);
         Task RestartHeadstage();
         Task UpdateFirmware(IHubBitFile file, IProgress<int> progress);
     }
