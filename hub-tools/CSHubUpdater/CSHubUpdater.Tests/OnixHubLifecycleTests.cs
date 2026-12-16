@@ -124,10 +124,33 @@ namespace CSHubUpdater.Tests
             uint operating = fake.PortVoltageWrites[^1];
             fake.OnPowerUp = f => f.FwVersion = 0x0006;
 
+            int writesBefore = fake.PortVoltageWrites.Count;
+            int eventsBefore = fake.Events.Count;
+            int refreshesBefore = fake.RefreshCount;
+
             await hub.RestartHeadstage();
 
-            Assert.Equal([33, 0, operating], fake.PortVoltageWrites[^3..]);
+            // Powers down for a second, then connects as before: power down
+            // (ResetHardware) and the same power-up scan
+            Assert.Equal(["pwr 0", "delay 1000"], fake.Events[eventsBefore..(eventsBefore + 2)]);
+            uint[] restart = [0, 0, 0, 33, 0, 35, 0, 37, 0, operating];
+            Assert.Equal(restart, fake.PortVoltageWrites[writesBefore..]);
+            // Refreshes before and after powering up, as when connecting
+            Assert.Equal(refreshesBefore + 2, fake.RefreshCount);
             Assert.Equal(0x0006, hub.FwVersion);
+        }
+
+        [Fact]
+        public async Task RestartFailsWhenHeadstageDoesNotLinkAgain()
+        {
+            var fake = new FakeHub { LocksAt = register => register >= 37 };
+            using var hub = await Connect(fake);
+            fake.LocksAt = _ => false;
+
+            var ex = await Assert.ThrowsAsync<IOException>(() => hub.RestartHeadstage());
+
+            Assert.Equal("Unable to open hub", ex.Message);
+            Assert.Equal(0u, fake.PortVoltageWrites[^1]);
         }
     }
 }

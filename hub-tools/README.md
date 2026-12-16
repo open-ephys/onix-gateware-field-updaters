@@ -46,6 +46,25 @@ hub_programmer <driver> <slot> <hub index> <binary_image>
 After power cycling the headstage, use `oni-repl` to verify the update was
 succesful using the `H` command.
 
+## Updating with the hub updater
+
+The hub updater (`CSHubUpdater`) writes a firmware file prepared with `bf_prep`
+to a headstage connected to an ONIX controller. It refuses a file for a
+different headstage or hardware revision. It also refuses a file whose firmware
+version is not newer than the headstage's, unless the headstage is running its
+backup firmware.
+
+If a write fails, the updater keeps the headstage powered and offers to write
+it again. The headstage keeps running its current firmware until it is powered
+down, so a retry can usually recover it. If it is powered down before a write
+succeeds, it may not start again, and then needs to be returned for repair.
+
+> [!WARNING]
+> Do not unplug the headstage, end the updater or put the computer to sleep
+> during a write. The updater keeps Windows from going to sleep when idle while
+> it writes, but it cannot prevent a manual sleep, a shutdown or the updater
+> being ended.
+
 ## Hub updater development
 
 The hub updater (`CSHubUpdater`) is a .NET 8 Windows Forms app. It builds for
@@ -60,3 +79,7 @@ The tests run without hardware: they use a simulated hub and liboni's test
 driver. The `bf_prep` round-trip tests need a Release x64 build of `bf_prep`;
 they are skipped without one. Before a release, also run the
 [hardware test checklist](CSHubUpdater/HARDWARE-TESTING.md).
+
+To build an updater that writes any firmware version, including the installed
+one or an older one, add `-p:AllowAnyFirmwareVersion=true` to the build
+command. Its title bar says so. Do not distribute it.

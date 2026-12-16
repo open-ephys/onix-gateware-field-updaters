@@ -21,6 +21,8 @@ namespace CSHubUpdater
 
         public ushort SafeFwVersion => 0;
 
+        public bool CheckLinkState() => true;
+
         public void Dispose()
         {
             Debug.WriteLine("hub dispose");

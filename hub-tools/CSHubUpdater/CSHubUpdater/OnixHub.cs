@@ -38,9 +38,9 @@ namespace CSHubUpdater
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        Task Init()
+        async Task Init()
         {
-            return Task.Run(async () =>
+            double? voltage = await Task.Run(async () =>
             {
                 ResetHardware();
                 registers.Refresh();
@@ -49,15 +49,23 @@ namespace CSHubUpdater
                 if (!voltage.HasValue)
                 {
                     SetVoltage(0);
-                    throw new IOException("Unable to open hub");
+                    return voltage;
                 }
-                Voltage = voltage.Value;
 
-                //just to be sure
+                // NB: Refresh after powering up, before reading the hub's
+                // registers. A restart that skipped this failed to read them.
                 registers.Refresh();
-                FillInfo();
-
+                return voltage;
             });
+            if (!voltage.HasValue)
+            {
+                throw new IOException("Unable to open hub");
+            }
+            Voltage = voltage.Value;
+
+            // NB: On the caller's thread, so that property change notifications
+            // reach data bindings on the UI thread after a restart
+            FillInfo();
         }
 
         void FillInfo()
@@ -75,34 +83,43 @@ namespace CSHubUpdater
             OnPropertyChanged(nameof(FwVersion));
         }
 
+        /// <summary>
+        /// Power-cycles the headstage so that it starts from its flash, and
+        /// connects to it again as when it was first opened.
+        /// </summary>
         public async Task RestartHeadstage()
         {
-               SetVoltage(3.3);
-               await Timing.Delay(100);
-               SetVoltage(0);
-               await Timing.Delay(1000);
-               SetVoltage(Voltage);
-               await Timing.Delay(500);
-               FillInfo();
+            SetVoltage(0);
+            await Timing.Delay(1000);
+            await Init();
         }
 
 
         protected abstract Task<double?> PowerHub();
 
-        protected bool CheckLinkState()
+        public bool CheckLinkState()
         {
             var linkstate = (LinkState)registers.ReadRegister(controlDeviceAddr, (uint)ControlRegisterAddress.LINKSTATE);
             return (linkstate & LinkState.Lock) == LinkState.Lock;
         }
 
+        /// <summary>
+        /// The highest port voltage the updater applies. The port controller can
+        /// apply up to 11 V, more than some headstages can take.
+        /// </summary>
+        protected const double MaxPortVoltage = 10.0;
+
         protected void SetVoltage(double voltage)
         {
-            if (voltage < 0 || voltage > 10)
+            if (voltage < 0 || voltage > MaxPortVoltage)
             {
                 throw new ArgumentException("Hub voltage must be between 0 and 10");
             }
-            uint param = (uint)(voltage * 10);
-            registers.WriteRegister(controlDeviceAddr, (uint)ControlRegisterAddress.PWR, param); 
+            // NB: Round rather than truncate. A voltage built from sums of
+            // tenths can fall just below the intended value (for example,
+            // 5.8999999999999995), and truncating would apply 0.1 V less.
+            uint param = (uint)Math.Round(voltage * 10, MidpointRounding.AwayFromZero);
+            registers.WriteRegister(controlDeviceAddr, (uint)ControlRegisterAddress.PWR, param);
         }
 
         public void Dispose()
@@ -173,13 +190,34 @@ namespace CSHubUpdater
                 }
                 catch (OperationCanceledException)
                 {
+                    DisableProgrammerAfterError();
                     throw new IOException("Operation Timeout");
                 }
-
-
-
+                catch (Exception)
+                {
+                    DisableProgrammerAfterError();
+                    throw;
+                }
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+        }
+
+        // NB: As hub-programmer does, disable the programmer after an error, and
+        // wait for it to finish as after a successful write, so that a retry
+        // starts from a known state. The hub keeps running its current image
+        // until it is powered down, so the port stays powered.
+        void DisableProgrammerAfterError()
+        {
+            try
+            {
+                WriteProgrammer(ProgrammingStatus.DISABLE);
+                using var cancellation = new CancellationTokenSource();
+                WaitBusy(cancellation, Timing.ProgrammerTimeoutMs);
+            }
+            catch (Exception)
+            {
+                // NB: The link may be gone. Report the original error.
+            }
         }
 
         ProgrammingStatus WaitProgrammer(CancellationTokenSource cancellationToken, int msTimeout, bool crossLinkCheck = false)

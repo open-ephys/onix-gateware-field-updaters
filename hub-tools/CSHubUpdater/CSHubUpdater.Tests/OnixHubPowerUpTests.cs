@@ -4,8 +4,8 @@ namespace CSHubUpdater.Tests
 {
     /// <summary>
     /// The per-headstage power-up algorithms were tuned on hardware. These
-    /// tests pin down the port voltages they apply today, so that any change
-    /// to them is deliberate.
+    /// tests pin down the port voltages they apply, so that any change to
+    /// them is deliberate.
     /// </summary>
     public sealed class OnixHubPowerUpTests
     {
@@ -49,54 +49,52 @@ namespace CSHubUpdater.Tests
         }
 
         /// <remarks>
-        /// The scan steps down from 6.5 V by subtracting 0.2 V, and the
-        /// register is written by truncating volts × 10. Rounding error makes
-        /// every step from 5.9 V down apply 0.1 V less than intended (58, not
-        /// 59), and the scan never reaches 3.3 V. The final voltage is
-        /// computed from the intended value, not the one applied.
+        /// The scan steps down from 6.5 V to 3.3 V in 0.2 V steps. When the
+        /// link drops, the operating voltage is 1.4 × the voltage where it
+        /// dropped + 2.0 V, rounded to the port's 0.1 V resolution.
         /// </remarks>
         [Theory]
-        [InlineData(39u, 38u, 74u)]
-        [InlineData(45u, 44u, 82u)]
-        [InlineData(57u, 56u, 99u)]
-        public async Task Hs64ScansDownUntilLockIsLostThenScalesVoltage(uint lowestLockingRegister, uint firstFailingRegister, uint finalRegister)
+        [InlineData(39u, 37u, 72u)] // 1.4 × 3.7 V + 2.0 V = 7.18 V
+        [InlineData(45u, 43u, 80u)] // 1.4 × 4.3 V + 2.0 V = 8.02 V
+        [InlineData(58u, 57u, 100u)] // 1.4 × 5.7 V + 2.0 V = 9.98 V
+        public async Task Hs64ScansDownUntilLinkDropsThenScalesVoltage(uint lowestLockingRegister, uint droppedAtRegister, uint finalRegister)
         {
             var fake = new FakeHub(hubId: 2) { LocksAt = register => register >= lowestLockingRegister };
 
             using var hub = await Connect(fake);
 
-            uint[] scan = [65, 63, 61, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40, 38, 36, 34];
-            var scanned = scan.TakeWhile(r => r >= lowestLockingRegister).Append(firstFailingRegister);
+            uint[] scan = [65, 63, 61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39, 37, 35, 33];
+            var scanned = scan.TakeWhile(r => r >= lowestLockingRegister).Append(droppedAtRegister);
             uint[] expected = [Reset, 0, 100, .. scanned, 33, 0, finalRegister];
             Assert.Equal(expected, fake.PortVoltageWrites);
+            // The reported voltage is the one applied
+            Assert.Equal(finalRegister / 10.0, hub.Voltage, precision: 6);
         }
 
-        /// <remarks>
-        /// When lock is lost above about 5.7 V, the scaled voltage exceeds the
-        /// 10 V limit in SetVoltage, and the connection fails with that error
-        /// rather than a link error.
-        /// </remarks>
         [Fact]
-        public async Task Hs64FailsWithVoltageLimitErrorWhenLockIsLostAboveFivePointSevenVolts()
+        public async Task Hs64RefusesOperatingVoltageAboveTenVolts()
         {
+            // Drops at 5.9 V: 1.4 × 5.9 V + 2.0 V = 10.26 V
             var fake = new FakeHub(hubId: 2) { LocksAt = register => register >= 60 };
 
-            var ex = await Assert.ThrowsAsync<ArgumentException>(() => Connect(fake));
+            var ex = await Assert.ThrowsAsync<IOException>(() => Connect(fake));
 
-            Assert.Equal("Hub voltage must be between 0 and 10", ex.Message);
+            Assert.Contains("lost its link at 5.9 V", ex.Message);
+            Assert.Contains("10.3 V", ex.Message);
+            Assert.DoesNotContain(fake.PortVoltageWrites, v => v > 100);
             Assert.Equal(0u, fake.PortVoltageWrites[^1]);
             Assert.True(fake.IsDisposed);
         }
 
         [Fact]
-        public async Task Hs64UsesLowestScanVoltageWhenLockIsNeverLost()
+        public async Task Hs64ScalesFromMinimumWhenLinkNeverDrops()
         {
             var fake = new FakeHub(hubId: 2) { LocksAt = _ => true };
 
             using var hub = await Connect(fake);
 
-            // 3.3 V × 1.4 + 2.0 V
-            Assert.Equal(66u, fake.PortVoltageWrites[^1]);
+            // The scan ends at 3.3 V, then 1.4 × 3.3 V + 2.0 V = 6.62 V
+            Assert.Equal([33u, 33u, 0u, 66u], fake.PortVoltageWrites[^4..]);
         }
 
         [Fact]
@@ -132,6 +130,17 @@ namespace CSHubUpdater.Tests
 
             Assert.Equal([Reset, 55], fake.PortVoltageWrites);
             Assert.Equal(5.5, hub.Voltage);
+        }
+
+        [Fact]
+        public async Task RoundsVoltageToNearestTenth()
+        {
+            var fake = new FakeHub(hubId: 4);
+
+            // What 6.5 V less 0.2 V three times comes to in floating point
+            using var hub = await OnixHub.CreateFromVoltageAsync(() => fake, 0, 5.8999999999999995, new InstantTiming(fake));
+
+            Assert.Equal(59u, fake.PortVoltageWrites[^1]);
         }
     }
 }

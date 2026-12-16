@@ -31,18 +31,37 @@ Supported headstages: Headstage 64 (hub ID 2), Headstage Rhs2116 (hub ID 4).
       headstage's hub ID, hardware revision, firmware version, safe firmware
       version and mode.
 - [ ] Record the port voltage the power-up algorithm chose, with the shortest
-      and the longest supported tether.
+      and the longest supported tether. If you can, also measure the voltage
+      at the headstage: the Headstage 64 algorithm aims for 5.0 V to 5.3 V.
 
 ### Updating
 
 - [ ] Writing a newer firmware version succeeds, and after the restart the
       dialog reports the new version and normal (not backup) mode.
-- [ ] Writing the version that is already installed succeeds.
+- [ ] With a build made with `-p:AllowAnyFirmwareVersion=true`, the title bar
+      says any firmware version is allowed, and writing the version that is
+      already installed succeeds.
 - [ ] After power-cycling the headstage, it runs the new firmware (for example,
       check the version with `oni-repl` or acquire data in Bonsai).
+- [ ] During a write and the restart after it, the dialog warns not to turn
+      off or unplug the headstage, and Alt+F4 does not close it.
+
+### Failed writes
+
+Only on a headstage with a backup image, which it starts from when its flash
+holds an incomplete image.
+
+- [ ] Unplug the tether during a write. The updater reports that the link is
+      down, and the dialog stays open with a Retry button. Plug the tether
+      back in and press Retry: the write succeeds.
+- [ ] After a failed write, the dialog warns that the last write did not
+      finish. Cancel warns that the headstage may not start again, and
+      choosing No keeps the dialog open and the headstage powered.
 
 ### Refusing
 
+- [ ] A file with the version that is already installed, or an older one, is
+      refused before anything is written.
 - [ ] A file for a different headstage is refused before anything is written.
 - [ ] A file for a different hardware revision is refused before anything is
       written.
