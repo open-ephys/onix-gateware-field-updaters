@@ -55,6 +55,8 @@ window, in three steps:
 1. **Choose the firmware file.** The window shows which headstage the file is
    for, and its hardware revision and firmware version.
 2. **Connect.** Plug in the headstage, choose its port and press Connect. The
+   controller driver (`riffa`) and host index (0) suit a computer with one
+   ONIX controller; choose another host index to use a second controller. The
    updater powers the port with the power-up sequence for that type of
    headstage, then shows the connected headstage's details. Disconnect powers
    it down again.
@@ -92,16 +94,14 @@ again cannot.
 
 ### Command-line switches
 
-These are for unusual setups, recovery and development, not normal updates. The
-window title lists the switches in effect, and an unknown switch stops the
-updater from starting.
+These are for recovery and development, not normal updates. The window title
+lists the switches in effect, and an unknown switch stops the updater from
+starting.
 
 | Switch | Effect |
 |--------|--------|
 | `--allow-any-version` | Write firmware even if it is not newer than the headstage's. |
 | `--external-power` | The headstage has its own supply: the updater keeps the port at 0 V, and does not restart the headstage after a write. |
-| `--driver <name>` | The controller's ONI driver. The default is `riffa`. |
-| `--host-index <index>` | Which controller to use, if the computer has more than one. The default is 0. |
 | `--virtual-hub` | Debug builds only: simulate a headstage, to try the window without hardware. |
 
 ### Recovering a headstage after a failed write

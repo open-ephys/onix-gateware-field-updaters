@@ -21,32 +21,11 @@ namespace CSHubUpdater.Tests
             Assert.Equal(" (headstage powered externally, any firmware version allowed)", options.TitleSuffix);
         }
 
-        [Fact]
-        public void ParsesDriverAndHostIndex()
-        {
-            Assert.True(UpdaterOptions.TryParse(["--driver", "xillybus", "--host-index", "1"], out var options, out _));
-
-            Assert.Equal("xillybus", options.Driver);
-            Assert.Equal(1, options.HostIndex);
-            Assert.Equal(" (driver xillybus, controller 1)", options.TitleSuffix);
-        }
-
-        [Fact]
-        public void DefaultsToTheFirstRiffaController()
-        {
-            Assert.True(UpdaterOptions.TryParse([], out var options, out _));
-
-            Assert.Equal("riffa", options.Driver);
-            Assert.Equal(0, options.HostIndex);
-        }
-
+        // NB: The driver and host index are chosen in the window
         [Theory]
-        [InlineData("--host-index")]
-        [InlineData("--host-index", "one")]
-        [InlineData("--host-index", "-1")]
-        [InlineData("--driver")]
-        [InlineData("--driver", "--external-power")]
-        public void RejectsASwitchWithoutAValidValue(params string[] args)
+        [InlineData("--driver", "riffa")]
+        [InlineData("--host-index", "1")]
+        public void RejectsTheRemovedControllerSwitches(params string[] args)
         {
             Assert.False(UpdaterOptions.TryParse(args, out _, out var error));
 

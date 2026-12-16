@@ -29,6 +29,11 @@
             fileFwVerLabel = new Label();
             hubGroup = new GroupBox();
             hubLayout = new TableLayoutPanel();
+            controllerCaption = new Label();
+            controllerPanel = new FlowLayoutPanel();
+            driverComboBox = new ComboBox();
+            hostIndexCaption = new Label();
+            hostIndexUpDown = new NumericUpDown();
             portCaption = new Label();
             portPanel = new FlowLayoutPanel();
             portComboBox = new ComboBox();
@@ -55,6 +60,8 @@
             fileLayout.SuspendLayout();
             hubGroup.SuspendLayout();
             hubLayout.SuspendLayout();
+            controllerPanel.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)hostIndexUpDown).BeginInit();
             portPanel.SuspendLayout();
             buttonPanel.SuspendLayout();
             SuspendLayout();
@@ -126,7 +133,7 @@
             fileLayout.SetColumnSpan(fileNameTextBox, 2);
             fileNameTextBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             fileNameTextBox.Name = "fileNameTextBox";
-            fileNameTextBox.PlaceholderText = "Choose a firmware file (.onix) prepared with bf_prep";
+            fileNameTextBox.PlaceholderText = "Choose a firmware file (.onix)";
             fileNameTextBox.TabIndex = 0;
             fileNameTextBox.KeyDown += fileNameTextBox_KeyDown;
             fileNameTextBox.Validating += fileNameTextBox_Validating;
@@ -209,23 +216,26 @@
             hubLayout.ColumnCount = 2;
             hubLayout.ColumnStyles.Add(new ColumnStyle());
             hubLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            hubLayout.Controls.Add(portCaption, 0, 0);
-            hubLayout.Controls.Add(portPanel, 1, 0);
-            hubLayout.Controls.Add(hubCaption, 0, 1);
-            hubLayout.Controls.Add(hubLabel, 1, 1);
-            hubLayout.Controls.Add(hubHwRevCaption, 0, 2);
-            hubLayout.Controls.Add(hubHwRevLabel, 1, 2);
-            hubLayout.Controls.Add(hubFwVerCaption, 0, 3);
-            hubLayout.Controls.Add(hubFwVerLabel, 1, 3);
-            hubLayout.Controls.Add(hubSafeFwVerCaption, 0, 4);
-            hubLayout.Controls.Add(hubSafeFwVerLabel, 1, 4);
-            hubLayout.Controls.Add(hubModeCaption, 0, 5);
-            hubLayout.Controls.Add(hubModeLabel, 1, 5);
-            hubLayout.Controls.Add(hubVoltageCaption, 0, 6);
-            hubLayout.Controls.Add(hubVoltageLabel, 1, 6);
+            hubLayout.Controls.Add(controllerCaption, 0, 0);
+            hubLayout.Controls.Add(controllerPanel, 1, 0);
+            hubLayout.Controls.Add(portCaption, 0, 1);
+            hubLayout.Controls.Add(portPanel, 1, 1);
+            hubLayout.Controls.Add(hubCaption, 0, 2);
+            hubLayout.Controls.Add(hubLabel, 1, 2);
+            hubLayout.Controls.Add(hubHwRevCaption, 0, 3);
+            hubLayout.Controls.Add(hubHwRevLabel, 1, 3);
+            hubLayout.Controls.Add(hubFwVerCaption, 0, 4);
+            hubLayout.Controls.Add(hubFwVerLabel, 1, 4);
+            hubLayout.Controls.Add(hubSafeFwVerCaption, 0, 5);
+            hubLayout.Controls.Add(hubSafeFwVerLabel, 1, 5);
+            hubLayout.Controls.Add(hubModeCaption, 0, 6);
+            hubLayout.Controls.Add(hubModeLabel, 1, 6);
+            hubLayout.Controls.Add(hubVoltageCaption, 0, 7);
+            hubLayout.Controls.Add(hubVoltageLabel, 1, 7);
             hubLayout.Dock = DockStyle.Fill;
             hubLayout.Name = "hubLayout";
-            hubLayout.RowCount = 7;
+            hubLayout.RowCount = 8;
+            hubLayout.RowStyles.Add(new RowStyle());
             hubLayout.RowStyles.Add(new RowStyle());
             hubLayout.RowStyles.Add(new RowStyle());
             hubLayout.RowStyles.Add(new RowStyle());
@@ -234,6 +244,53 @@
             hubLayout.RowStyles.Add(new RowStyle());
             hubLayout.RowStyles.Add(new RowStyle());
             hubLayout.TabIndex = 0;
+            // 
+            // controllerCaption
+            // 
+            controllerCaption.Anchor = AnchorStyles.Left;
+            controllerCaption.AutoSize = true;
+            controllerCaption.Margin = new Padding(3, 6, 3, 6);
+            controllerCaption.Name = "controllerCaption";
+            controllerCaption.Text = "Controller driver:";
+            // 
+            // controllerPanel
+            // 
+            controllerPanel.Anchor = AnchorStyles.Left;
+            controllerPanel.AutoSize = true;
+            controllerPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            controllerPanel.Controls.Add(driverComboBox);
+            controllerPanel.Controls.Add(hostIndexCaption);
+            controllerPanel.Controls.Add(hostIndexUpDown);
+            controllerPanel.Margin = new Padding(0);
+            controllerPanel.Name = "controllerPanel";
+            controllerPanel.TabIndex = 0;
+            controllerPanel.WrapContents = false;
+            // 
+            // driverComboBox
+            // 
+            driverComboBox.Anchor = AnchorStyles.Left;
+            driverComboBox.FormattingEnabled = true;
+            driverComboBox.Items.AddRange(new object[] { "riffa" });
+            driverComboBox.Name = "driverComboBox";
+            driverComboBox.Size = new Size(130, 33);
+            driverComboBox.TabIndex = 0;
+            driverComboBox.Text = "riffa";
+            // 
+            // hostIndexCaption
+            // 
+            hostIndexCaption.Anchor = AnchorStyles.Left;
+            hostIndexCaption.AutoSize = true;
+            hostIndexCaption.Margin = new Padding(12, 6, 3, 6);
+            hostIndexCaption.Name = "hostIndexCaption";
+            hostIndexCaption.Text = "Host index:";
+            // 
+            // hostIndexUpDown
+            // 
+            hostIndexUpDown.Anchor = AnchorStyles.Left;
+            hostIndexUpDown.Maximum = new decimal(new int[] { 255, 0, 0, 0 });
+            hostIndexUpDown.Name = "hostIndexUpDown";
+            hostIndexUpDown.Size = new Size(80, 31);
+            hostIndexUpDown.TabIndex = 1;
             //
             // portCaption
             //
@@ -252,7 +309,7 @@
             portPanel.Controls.Add(connectButton);
             portPanel.Margin = new Padding(0);
             portPanel.Name = "portPanel";
-            portPanel.TabIndex = 0;
+            portPanel.TabIndex = 1;
             portPanel.WrapContents = false;
             //
             // portComboBox
@@ -435,6 +492,9 @@
             hubGroup.PerformLayout();
             hubLayout.ResumeLayout(false);
             hubLayout.PerformLayout();
+            controllerPanel.ResumeLayout(false);
+            controllerPanel.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)hostIndexUpDown).EndInit();
             portPanel.ResumeLayout(false);
             portPanel.PerformLayout();
             buttonPanel.ResumeLayout(false);
@@ -457,6 +517,11 @@
         private Label fileFwVerLabel;
         private GroupBox hubGroup;
         private TableLayoutPanel hubLayout;
+        private Label controllerCaption;
+        private FlowLayoutPanel controllerPanel;
+        private ComboBox driverComboBox;
+        private Label hostIndexCaption;
+        private NumericUpDown hostIndexUpDown;
         private Label portCaption;
         private FlowLayoutPanel portPanel;
         private ComboBox portComboBox;

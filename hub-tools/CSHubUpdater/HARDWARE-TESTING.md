@@ -27,6 +27,8 @@ Supported headstages: Headstage 64 (hub ID 2), Headstage Rhs2116 (hub ID 4).
 
 - [ ] Before a file is chosen, Connect and Update firmware are disabled, and
       the status line says to choose a file.
+- [ ] The controller driver is riffa and the host index is 0 when the updater
+      starts.
 - [ ] The window can be resized and maximized. The file name box and the
       status lines widen with it, and it cannot be made smaller than its
       contents.
@@ -60,10 +62,10 @@ Supported headstages: Headstage 64 (hub ID 2), Headstage Rhs2116 (hub ID 4).
 - [ ] Started with `--allow-any-version`, the title bar says any firmware
       version is allowed, and writing the version that is already installed
       succeeds.
-- [ ] Started with an unknown switch, or `--host-index` without a number, the
-      updater reports it and does not start.
-- [ ] On a computer with two ONIX controllers, `--host-index 1` uses the
-      second, and the title bar says so.
+- [ ] Started with an unknown switch, the updater reports it and does not
+      start.
+- [ ] On a computer with two ONIX controllers, host index 1 uses the second.
+      The driver and host index cannot be changed while connected.
 - [ ] After power-cycling the headstage, it runs the new firmware (for example,
       check the version with `oni-repl` or acquire data in Bonsai).
 - [ ] During a write and the restart after it, the window warns not to turn

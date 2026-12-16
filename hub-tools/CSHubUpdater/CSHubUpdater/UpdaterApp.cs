@@ -11,6 +11,9 @@ namespace CSHubUpdater
     /// </summary>
     public partial class UpdaterApp : Form
     {
+        // NB: The driver for the PCIe ONIX controller
+        const string DefaultDriver = "riffa";
+
         readonly UpdaterOptions options;
 
         IHubBitFile? bitFile;
@@ -93,6 +96,9 @@ namespace CSHubUpdater
             bool idle = !busy;
             fileNameTextBox.Enabled = idle;
             browseButton.Enabled = idle;
+            // NB: The controller and port are fixed while connected
+            driverComboBox.Enabled = idle && hub is null;
+            hostIndexUpDown.Enabled = idle && hub is null;
             portComboBox.Enabled = idle && hub is null;
             connectButton.Text = hub is null ? "Connect" : "Disconnect";
             connectButton.Enabled = idle && (hub is not null || (bitFile is not null && HubTypes.IsSupported(bitFile.HubId)));
@@ -307,6 +313,13 @@ namespace CSHubUpdater
             }
             if (bitFile is null) return;
 
+            string driver = driverComboBox.Text.Trim();
+            if (driver.Length == 0)
+            {
+                driverComboBox.Text = DefaultDriver;
+                driver = DefaultDriver;
+            }
+            int hostIndex = (int)hostIndexUpDown.Value;
             int port = portComboBox.SelectedIndex;
             busy = true;
             UpdateControls();
@@ -315,7 +328,7 @@ namespace CSHubUpdater
                 : $"Powering the headstage on port {PortName(port)} and connecting...";
             try
             {
-                hub = await ConnectAsync(bitFile, port);
+                hub = await ConnectAsync(bitFile, driver, hostIndex, port);
                 connectedPort = port;
                 ShowReadiness();
             }
@@ -329,7 +342,7 @@ namespace CSHubUpdater
             UpdateControls();
         }
 
-        async Task<IHubConnection> ConnectAsync(IHubBitFile file, int port)
+        async Task<IHubConnection> ConnectAsync(IHubBitFile file, string driver, int hostIndex, int port)
         {
 #if DEBUG
             if (options.VirtualHub)
@@ -337,7 +350,7 @@ namespace CSHubUpdater
                 return await VirtualHub.ConnectAsync(file);
             }
 #endif
-            return await OnixHub.CreateFromHubInfoAsync(options.Driver, options.HostIndex, port, file.HubId,
+            return await OnixHub.CreateFromHubInfoAsync(driver, hostIndex, port, file.HubId,
                 options.PoweredExternally);
         }
 
