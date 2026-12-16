@@ -82,11 +82,25 @@ namespace CSHubUpdater.Tests
             using var hub = await Connect(fake);
             fake.BusyAtStart = true;
 
-            var ex = await Assert.ThrowsAsync<IOException>(() => hub.UpdateFirmware(TestBitFile.OfWords(40), new RecordingProgress()));
+            var ex = await Assert.ThrowsAsync<ProgrammerBusyException>(() => hub.UpdateFirmware(TestBitFile.OfWords(40), new RecordingProgress()));
 
-            Assert.Contains("busy", ex.Message);
+            Assert.Contains("stayed busy", ex.Message);
+            Assert.Contains("status 0x00000002", ex.Message);
             Assert.DoesNotContain((uint)ProgrammingStatus.ENABLE, fake.ProgramWrites);
             Assert.Empty(fake.Flash);
+        }
+
+        [Fact]
+        public async Task WaitsForBusyProgrammerBeforeStarting()
+        {
+            var fake = new FakeHub();
+            using var hub = await Connect(fake);
+            var file = TestBitFile.OfWords(40);
+            fake.BusyReadsAtStart = 10;
+
+            await hub.UpdateFirmware(file, new RecordingProgress());
+
+            Assert.Equal(Words(file), fake.Flash);
         }
 
         [Fact]

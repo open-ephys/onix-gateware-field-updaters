@@ -21,6 +21,14 @@ namespace CSHubUpdater
         readonly IRegisterAccess registers = port.Registers;
         readonly uint hubDeviceAddr = port.HubAddress;
         readonly uint controlDeviceAddr = port.ControllerAddress;
+        public bool PoweredExternally { get; } = port.PoweredExternally;
+
+        /// <summary>
+        /// Whether this type of hub starts from a backup image when its main
+        /// image is incomplete, so that it can be power-cycled after a failed
+        /// write. Only hub types confirmed on hardware override this.
+        /// </summary>
+        public virtual bool HasBackupImage => false;
         protected HubTiming Timing { get; } = port.Timing;
         public ushort HubId { get; private set; }
         public ushort HwRevision { get; private set; }
@@ -45,6 +53,18 @@ namespace CSHubUpdater
                 ResetHardware();
                 registers.Refresh();
 
+                if (PoweredExternally)
+                {
+                    // NB: Leave the port at 0 V and use the link as it is
+                    await Timing.Delay(500);
+                    if (!CheckLinkState())
+                    {
+                        return null;
+                    }
+                    registers.Refresh();
+                    return 0.0;
+                }
+
                 double? voltage = await PowerHub();
                 if (!voltage.HasValue)
                 {
@@ -59,7 +79,9 @@ namespace CSHubUpdater
             });
             if (!voltage.HasValue)
             {
-                throw new IOException("Unable to open hub");
+                throw new IOException(PoweredExternally
+                    ? "The link to the externally powered headstage is down. Check its supply and the tether."
+                    : "Unable to open hub");
             }
             Voltage = voltage.Value;
 
@@ -67,6 +89,8 @@ namespace CSHubUpdater
             // reach data bindings on the UI thread after a restart
             FillInfo();
         }
+
+        public void ReadInfo() => FillInfo();
 
         void FillInfo()
         {
@@ -89,6 +113,11 @@ namespace CSHubUpdater
         /// </summary>
         public async Task RestartHeadstage()
         {
+            if (PoweredExternally)
+            {
+                throw new InvalidOperationException("An externally powered headstage cannot be restarted from its port.");
+            }
+
             SetVoltage(0);
             await Timing.Delay(1000);
             await Init();
@@ -177,13 +206,18 @@ namespace CSHubUpdater
                 try
                 {
                     using var cancellation = new CancellationTokenSource();
-                    progress.Report(0);
                     var data = MemoryMarshal.Cast<byte, uint>(file.Data.Span);
                     WriteProgrammer(ProgrammingStatus.DISABLE);
-                    if (ReadProgrammer().HasFlag(ProgrammingStatus.BUSY))
+                    // NB: Wait for the programmer to go idle rather than check
+                    // once: after an interrupted write, disabling it can keep
+                    // it busy for a while
+                    var status = WaitWhileBusy(Timing.ProgrammerTimeoutMs);
+                    if (status.HasFlag(ProgrammingStatus.BUSY))
                     {
-                        throw new IOException("Programmer in busy state. Try again in a few seconds or reboot the device");
+                        throw new ProgrammerBusyException($"The headstage's programmer stayed busy for {Timing.ProgrammerTimeoutMs / 1000.0:0.#} s " +
+                            $"(status 0x{(uint)status:X8}), so the firmware cannot be written now.");
                     }
+                    progress.Report(0);
                     bool isCrossLink = CheckCrossLinkAndSetSize(file.Data.Length);
                     WriteProgrammer(ProgrammingStatus.ENABLE);
                     if (WaitProgrammer(cancellation, Timing.ProgrammerTimeoutMs).HasFlag(ProgrammingStatus.ERROR))
@@ -256,6 +290,17 @@ namespace CSHubUpdater
             }
             return status;
         }
+        /// <returns>The last status read: still busy if the wait timed out.</returns>
+        ProgrammingStatus WaitWhileBusy(int msTimeout)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            ProgrammingStatus status;
+            while ((status = ReadProgrammer()).HasFlag(ProgrammingStatus.BUSY) && timer.ElapsedMilliseconds < msTimeout)
+            {
+            }
+            return status;
+        }
+
         void WaitBusy(CancellationTokenSource cancellationToken, int msTimeout)
         {
             cancellationToken.TryReset();
@@ -297,12 +342,13 @@ namespace CSHubUpdater
             return true;
         }
 
-        public static Task<OnixHub> CreateFromHubInfoAsync(string driver, int index, int portIndex, uint hubId)
+        public static Task<OnixHub> CreateFromHubInfoAsync(string driver, int index, int portIndex, uint hubId, bool poweredExternally = false)
         {
-            return CreateFromHubInfoAsync(() => new OniRegisterAccess(driver, index), portIndex, hubId, HubTiming.Default);
+            return CreateFromHubInfoAsync(() => new OniRegisterAccess(driver, index), portIndex, hubId, HubTiming.Default, poweredExternally);
         }
 
-        internal static async Task<OnixHub> CreateFromHubInfoAsync(Func<IRegisterAccess> openRegisters, int portIndex, uint hubId, HubTiming timing)
+        internal static async Task<OnixHub> CreateFromHubInfoAsync(Func<IRegisterAccess> openRegisters, int portIndex, uint hubId, HubTiming timing,
+            bool poweredExternally = false)
         {
             var assembly = Assembly.GetExecutingAssembly();
             var deviceType = assembly.GetTypes().FirstOrDefault(t =>
@@ -320,7 +366,7 @@ namespace CSHubUpdater
             OnixHub hub;
             try
             {
-                hub = (OnixHub)Activator.CreateInstance(deviceType, [new OnixPort(registers, portIndex, timing)])!;
+                hub = (OnixHub)Activator.CreateInstance(deviceType, [new OnixPort(registers, portIndex, timing, poweredExternally)])!;
             }
             catch (Exception e)
             {
@@ -405,5 +451,13 @@ namespace CSHubUpdater
             DONE = 0x10000
         }
 
+    }
+
+    /// <summary>
+    /// The hub's programmer stayed busy, so a write could not start. After an
+    /// interrupted write it can stay busy until the hub is power-cycled.
+    /// </summary>
+    internal sealed class ProgrammerBusyException(string message) : IOException(message)
+    {
     }
 }

@@ -14,13 +14,6 @@
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
 
-  <!-- By default the updater refuses to write firmware that is not newer
-       than the headstage's. For development, build with
-       -p:AllowAnyFirmwareVersion=true to allow any version. -->
-  <PropertyGroup Condition="'$(AllowAnyFirmwareVersion)' == 'true'">
-    <DefineConstants>$(DefineConstants);ALLOW_ANY_FIRMWARE_VERSION</DefineConstants>
-  </PropertyGroup>
-
   <ItemGroup>
     <!-- Keep in step with the version in CSHubUpdater.Tests.csproj -->
     <PackageReference Include="clroni" Version="6.3.3" />

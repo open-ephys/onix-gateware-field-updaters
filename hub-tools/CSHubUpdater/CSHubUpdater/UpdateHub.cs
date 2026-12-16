@@ -22,7 +22,9 @@ namespace CSHubUpdater
         bool flashIncomplete = false;
         int portIndex;
 
-        public UpdateHub(IHubBitFile file, int portIndex)
+        readonly UpdaterOptions options;
+
+        internal UpdateHub(IHubBitFile file, int portIndex, UpdaterOptions? options = null)
         {
             InitializeComponent();
             bitfile = file;
@@ -31,9 +33,8 @@ namespace CSHubUpdater
             fFwVerTextBox.Text = file.FwVer.ToString();
             fHwRevTextBox.Text = file.HwRevision.ToString();
             this.portIndex = portIndex;
-#if ALLOW_ANY_FIRMWARE_VERSION
-            Text += " (any firmware version allowed)";
-#endif
+            this.options = options ?? new();
+            Text += this.options.TitleSuffix;
         }
 
         void SetUpdating(bool updating)
@@ -82,6 +83,21 @@ namespace CSHubUpdater
                 SetUpdating(false);
                 programButton.Text = "Retry";
                 statusLabel.Text = "Writing the firmware failed. The headstage is still powered: press Retry to write it again.";
+                return;
+            }
+
+            if (hub.PoweredExternally)
+            {
+                // NB: The port cannot power-cycle a headstage with its own
+                // supply, so the new firmware cannot be checked here
+                SetUpdating(false);
+                progressUpdate.Value = maxValue;
+                statusLabel.Text = "Firmware written. Power-cycle the headstage's supply to start the new firmware.";
+                MessageBox.Show("The firmware was written. The headstage is powered externally, so the updater " +
+                    "cannot restart it to check the new firmware.\n\n" +
+                    "Power-cycle the headstage's supply to start the new firmware, then open the update dialog " +
+                    "again to check its version.",
+                    "Firmware written", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -140,6 +156,7 @@ namespace CSHubUpdater
             while (true)
             {
                 progressUpdate.Value = 0;
+                statusLabel.Text = "Waiting for the headstage's programmer to be ready...";
                 try
                 {
                     // NB: Created and disposed on the UI thread, which the
@@ -155,45 +172,118 @@ namespace CSHubUpdater
                 catch (Exception ex)
                 {
                     flashIncomplete = true;
-                    if (!AskToRetry(ex))
+                    switch (AskToRetry(ex))
                     {
-                        return false;
+                        case RetryChoice.Retry:
+                            break;
+                        case RetryChoice.RestartIntoBackup:
+                            if (!await RestartIntoBackupAsync())
+                            {
+                                return false;
+                            }
+                            break;
+                        default:
+                            return false;
                     }
                 }
             }
         }
 
-        bool AskToRetry(Exception error)
+        enum RetryChoice
+        {
+            Stop,
+            Retry,
+            RestartIntoBackup,
+        }
+
+        RetryChoice AskToRetry(Exception error)
         {
             bool linkUp;
             try
             {
                 linkUp = hub.CheckLinkState();
+                // NB: Updates the device fields, so they show whether the
+                // headstage restarted, for example into its backup firmware
+                if (linkUp) hub.ReadInfo();
             }
             catch (Exception)
             {
                 linkUp = false;
             }
 
-            if (!linkUp)
+            // NB: Power-cycling is safe only on a hub that starts from its
+            // backup image when the main image is incomplete
+            bool canRestart = hub.HasBackupImage && !hub.PoweredExternally;
+
+            string text;
+            if (linkUp)
             {
-                MessageBox.Show($"Writing the firmware failed: {error.Message}\n\n" +
-                    "The link to the headstage is down, so the firmware cannot be written now. " +
-                    "The headstage is still powered. Check the tether and its connections, then press Retry.\n\n" +
-                    "Do not close this window until a write succeeds: the headstage may not start again " +
-                    "once it is powered down.",
-                    "Update failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                text = (hub.SafeFirmware ? "The headstage restarted into its backup firmware. " : "") +
+                    "The headstage is still powered and connected, and keeps running its current firmware " +
+                    "until it is powered down, so the firmware can be written again.";
+            }
+            else
+            {
+                text = "The link to the headstage is down, so the firmware cannot be written now. " +
+                    "The headstage is still powered. Check the tether and its connections.";
+            }
+            text += canRestart
+                ? "\n\nThis headstage has a backup image. If writing again fails, for example because the " +
+                  "programmer stays busy, restart it: it starts from its backup image, with a fresh programmer, " +
+                  "and the firmware is then written again."
+                : "\n\nDo not close this window until a write succeeds: the headstage may not start again " +
+                  "once it is powered down.";
+
+            var retry = new TaskDialogButton("Erase and write again");
+            var restart = new TaskDialogButton("Restart into backup firmware and write again");
+            var page = new TaskDialogPage
+            {
+                Caption = "Update failed",
+                Heading = "Writing the firmware failed",
+                Text = $"{error.Message}\n\n{text}",
+                Icon = TaskDialogIcon.Error,
+                AllowCancel = true,
+            };
+            if (linkUp) page.Buttons.Add(retry);
+            if (canRestart) page.Buttons.Add(restart);
+            page.Buttons.Add(TaskDialogButton.Cancel);
+            // NB: Writing again keeps the current image running, so prefer it,
+            // unless the programmer is stuck, which writing again cannot fix
+            bool stuck = error is ProgrammerBusyException;
+            page.DefaultButton = canRestart && (stuck || !linkUp) ? restart
+                : linkUp ? retry
+                : TaskDialogButton.Cancel;
+
+            var answer = TaskDialog.ShowDialog(this, page);
+            if (answer == retry) return RetryChoice.Retry;
+            if (answer == restart) return RetryChoice.RestartIntoBackup;
+            return RetryChoice.Stop;
+        }
+
+        /// <summary>
+        /// Power-cycles a headstage that has a backup image, so that it starts
+        /// from it with a fresh programmer.
+        /// </summary>
+        /// <returns>Whether the headstage came back.</returns>
+        async Task<bool> RestartIntoBackupAsync()
+        {
+            statusLabel.Text = "Restarting the headstage...";
+            try
+            {
+                await hub.RestartHeadstage();
+            }
+            catch (Exception ex)
+            {
+                statusLabel.Text = "Restarting the headstage failed.";
+                MessageBox.Show($"Restarting the headstage failed: {ex.Message}\n\n" +
+                    "Check the tether and its connections, then press Retry.",
+                    "Restart failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
-
-            var answer = MessageBox.Show($"Writing the firmware failed: {error.Message}\n\n" +
-                "The headstage is still powered and connected, and keeps running its current firmware " +
-                "until it is powered down, so the firmware can be written again.\n\n" +
-                "Do not close this window until a write succeeds: the headstage may not start again " +
-                "once it is powered down.\n\n" +
-                "Erase and write the firmware again now?",
-                "Update failed", MessageBoxButtons.RetryCancel, MessageBoxIcon.Error);
-            return answer == DialogResult.Retry;
+            statusLabel.Text = hub.SafeFirmware
+                ? "The headstage restarted into its backup firmware."
+                : "The headstage restarted into its main firmware.";
+            return true;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -206,9 +296,13 @@ namespace CSHubUpdater
             }
             else if (flashIncomplete)
             {
+                string consequence = hub.HasBackupImage
+                    ? "Closing powers the headstage down. It has a backup image, so it should start from that " +
+                      "next time, and the update can then be done again."
+                    : "Closing powers the headstage down, and it may not start again. " +
+                      "If it does not, it needs to be returned for repair.";
                 var answer = MessageBox.Show("The last firmware write did not finish, so the headstage's flash " +
-                    "holds an incomplete image. Closing powers the headstage down, and it may not start again. " +
-                    "If it does not, it needs to be returned for repair.\n\n" +
+                    $"holds an incomplete image. {consequence}\n\n" +
                     "Power down the headstage and close anyway?",
                     "Firmware write incomplete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                 e.Cancel = answer != DialogResult.Yes;
@@ -226,21 +320,19 @@ namespace CSHubUpdater
             UseWaitCursor = true;
             try
             {
-                hub = await OnixHub.CreateFromHubInfoAsync("riffa", 0, portIndex, bitfile.HubId);
+                hub = await OnixHub.CreateFromHubInfoAsync("riffa", 0, portIndex, bitfile.HubId, options.PoweredExternally);
                 //hub = await VirtualHubTest.CreateFromHubInfoAsync("riffa", 0, portIndex, bitfile.HubId);
                 if (hub.HwRevision != bitfile.HwRevision)
                 {
                     throw new UpdateRefusedException($"Hardware revision mismatch. File expected {bitfile.HwRevision} Hardware reported {hub.HwRevision}");
                 }
-#if !ALLOW_ANY_FIRMWARE_VERSION
                 // NB: A headstage running its backup image needs its main
                 // image rewritten, whatever version that image reports
-                if (!hub.SafeFirmware && bitfile.FwVer <= hub.FwVersion)
+                if (!options.AllowAnyFirmwareVersion && !hub.SafeFirmware && bitfile.FwVer <= hub.FwVersion)
                 {
                     throw new UpdateRefusedException($"The headstage already has firmware version {hub.FwVersion}. " +
                         $"This file has version {bitfile.FwVer}, which is not newer, so it will not be written.");
                 }
-#endif
 
                 hHubNameTextBox.DataBindings.Add("Text", hub, nameof(IHubConnection.HubId));
                 hHwRevTextBox.DataBindings.Add("Text", hub, nameof(IHubConnection.HwRevision));

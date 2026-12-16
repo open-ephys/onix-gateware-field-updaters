@@ -23,6 +23,12 @@ namespace CSHubUpdater
 
         public bool CheckLinkState() => true;
 
+        public void ReadInfo() { }
+
+        public bool PoweredExternally => false;
+
+        public bool HasBackupImage => false;
+
         public void Dispose()
         {
             Debug.WriteLine("hub dispose");

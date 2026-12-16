@@ -59,11 +59,45 @@ it again. The headstage keeps running its current firmware until it is powered
 down, so a retry can usually recover it. If it is powered down before a write
 succeeds, it may not start again, and then needs to be returned for repair.
 
+Some headstages (currently Headstage Rhs2116) have a backup image, which they
+start from when the main image is incomplete. For these, the updater also
+offers to restart the headstage into its backup image and write again. This
+clears a programmer that stays busy after an interrupted write, which writing
+again cannot.
+
 > [!WARNING]
 > Do not unplug the headstage, end the updater or put the computer to sleep
 > during a write. The updater keeps Windows from going to sleep when idle while
 > it writes, but it cannot prevent a manual sleep, a shutdown or the updater
 > being ended.
+
+### Command-line switches
+
+These are for recovery and development, not normal updates. The updater's
+window titles list the switches in effect, and an unknown switch stops it from
+starting.
+
+| Switch | Effect |
+|--------|--------|
+| `--allow-any-version` | Write firmware even if it is not newer than the headstage's. |
+| `--external-power` | The headstage has its own supply: the updater keeps the port at 0 V, and does not restart the headstage after a write. |
+
+### Recovering a headstage after a failed write
+
+For a headstage with a backup image, use the update dialog's restart option.
+For other headstages, if a write fails and retrying does not succeed, do not
+close the update dialog: that powers the headstage down, and it may not start
+again. Instead:
+
+1. Power the headstage from a bench supply set to its current operating
+   voltage, so it stays powered when the port turns off.
+2. Close the update dialog and the updater. The port turns off, and the
+   headstage keeps running on the bench supply.
+3. Start the updater with `--external-power` (and `--allow-any-version` if
+   the firmware version is not newer), and write the firmware again.
+4. After a successful write, power-cycle the bench supply to start the new
+   firmware. Then disconnect the bench supply and open the update dialog
+   without `--external-power` to check the headstage's firmware version.
 
 ## Hub updater development
 
@@ -79,7 +113,3 @@ The tests run without hardware: they use a simulated hub and liboni's test
 driver. The `bf_prep` round-trip tests need a Release x64 build of `bf_prep`;
 they are skipped without one. Before a release, also run the
 [hardware test checklist](CSHubUpdater/HARDWARE-TESTING.md).
-
-To build an updater that writes any firmware version, including the installed
-one or an older one, add `-p:AllowAnyFirmwareVersion=true` to the build
-command. Its title bar says so. Do not distribute it.

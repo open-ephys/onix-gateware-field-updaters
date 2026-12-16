@@ -44,9 +44,13 @@ namespace CSHubUpdater
             }
         }
 
-        public UpdaterApp()
+        readonly UpdaterOptions options;
+
+        internal UpdaterApp(UpdaterOptions? options = null)
         {
             InitializeComponent();
+            this.options = options ?? new();
+            Text += this.options.TitleSuffix;
         }
 
         void UpdaterApp_Load(object sender, EventArgs e)
@@ -166,7 +170,7 @@ namespace CSHubUpdater
 
             Enabled = false;
 
-            using (UpdateHub updater = new(bitFile, portComboBox.SelectedIndex))
+            using (UpdateHub updater = new(bitFile, portComboBox.SelectedIndex, options))
             {
                 updater.ShowDialog();
             }

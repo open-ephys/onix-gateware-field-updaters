@@ -38,9 +38,11 @@ Supported headstages: Headstage 64 (hub ID 2), Headstage Rhs2116 (hub ID 4).
 
 - [ ] Writing a newer firmware version succeeds, and after the restart the
       dialog reports the new version and normal (not backup) mode.
-- [ ] With a build made with `-p:AllowAnyFirmwareVersion=true`, the title bar
-      says any firmware version is allowed, and writing the version that is
-      already installed succeeds.
+- [ ] Started with `--allow-any-version`, the title bars say any firmware
+      version is allowed, and writing the version that is already installed
+      succeeds.
+- [ ] Started with an unknown switch, the updater reports it and does not
+      start.
 - [ ] After power-cycling the headstage, it runs the new firmware (for example,
       check the version with `oni-repl` or acquire data in Bonsai).
 - [ ] During a write and the restart after it, the dialog warns not to turn
@@ -57,6 +59,12 @@ holds an incomplete image.
 - [ ] After a failed write, the dialog warns that the last write did not
       finish. Cancel warns that the headstage may not start again, and
       choosing No keeps the dialog open and the headstage powered.
+- [ ] Disturb a write until retries report that the programmer stayed busy
+      (for example, by touching the RF path with a cable). The failure dialog
+      offers "Restart into backup firmware and write again" as the default.
+      Choosing it restarts the headstage, Mode shows Backup, and the write
+      succeeds. (Headstage Rhs2116 only: it is the only hub type marked as
+      having a backup image.)
 
 ### Refusing
 

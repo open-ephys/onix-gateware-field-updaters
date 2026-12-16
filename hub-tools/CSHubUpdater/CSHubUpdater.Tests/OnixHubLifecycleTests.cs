@@ -152,5 +152,80 @@ namespace CSHubUpdater.Tests
             Assert.Equal("Unable to open hub", ex.Message);
             Assert.Equal(0u, fake.PortVoltageWrites[^1]);
         }
+
+        [Theory]
+        [InlineData(2, false)]
+        [InlineData(4, true)]
+        public async Task DeclaresWhetherHubTypeHasBackupImage(ushort hubId, bool hasBackupImage)
+        {
+            var fake = new FakeHub(hubId: hubId) { LocksAt = register => register >= 37 };
+            using var hub = await Connect(fake);
+
+            Assert.Equal(hasBackupImage, hub.HasBackupImage);
+        }
+
+        [Fact]
+        public async Task RestartClearsStuckProgrammerSoTheWriteSucceeds()
+        {
+            var fake = new FakeHub { LocksAt = register => register >= 37 };
+            using var hub = await Connect(fake);
+            var file = TestBitFile.OfWords(40);
+            fake.BusyAtStart = true;
+            await Assert.ThrowsAsync<ProgrammerBusyException>(() => hub.UpdateFirmware(file, new RecordingProgress()));
+
+            // The hub starts its backup image, with a fresh programmer
+            fake.OnPowerUp = f =>
+            {
+                f.BusyAtStart = false;
+                f.SafeFirmware = true;
+            };
+            await hub.RestartHeadstage();
+            await hub.UpdateFirmware(file, new RecordingProgress());
+
+            Assert.True(hub.SafeFirmware);
+            Assert.Equal(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(file.Data.Span).ToArray(), fake.Flash);
+        }
+
+        static Task<OnixHub> ConnectPoweredExternally(FakeHub fake)
+            => OnixHub.CreateFromHubInfoAsync(() => fake, 0, fake.HubId, new InstantTiming(fake), poweredExternally: true);
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(4)]
+        public async Task ExternallyPoweredHeadstageIsNeverPoweredByThePort(ushort hubId)
+        {
+            var fake = new FakeHub(hubId: hubId) { ExternalSupply = true };
+
+            using (var hub = await ConnectPoweredExternally(fake))
+            {
+                await hub.UpdateFirmware(TestBitFile.OfWords(40), new RecordingProgress());
+                Assert.True(hub.PoweredExternally);
+                Assert.Equal(hubId, hub.HubId);
+            }
+
+            Assert.All(fake.PortVoltageWrites, v => Assert.Equal(0u, v));
+        }
+
+        [Fact]
+        public async Task ExternallyPoweredHeadstageCannotBeRestarted()
+        {
+            var fake = new FakeHub { ExternalSupply = true };
+            using var hub = await ConnectPoweredExternally(fake);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => hub.RestartHeadstage());
+
+            Assert.All(fake.PortVoltageWrites, v => Assert.Equal(0u, v));
+        }
+
+        [Fact]
+        public async Task ExternallyPoweredHeadstageFailsWhenLinkIsDown()
+        {
+            var fake = new FakeHub();
+
+            var ex = await Assert.ThrowsAsync<IOException>(() => ConnectPoweredExternally(fake));
+
+            Assert.Contains("externally powered", ex.Message);
+            Assert.All(fake.PortVoltageWrites, v => Assert.Equal(0u, v));
+        }
     }
 }
