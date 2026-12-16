@@ -10,16 +10,16 @@
 * char[8]: string "ONIXHUBX"
 * uint16: file version (current version 01)
 * uint16: target hardware ID
-* uint16: target min hardware revision
+* uint16: target hardware revision
 * uint16: current firmware version
 * uint64: bitfile length
 * char[20]: SHA-1 hash of bitfile
 * char[20]: 0 padding for future use
 * 
 * File usage:
-* bf_prep <hardware_id> <min_hardware_rev> <firmware_version> <input_bitfile> <output_file>
+* bf_prep <hardware_id> <hardware_rev> <firmware_version> <input_bitfile> <output_file>
 * 
-* hardware_id, min_hardware_rev and firmware_version in hex format 
+* hardware_id, hardware_rev and firmware_version in hex format 
 * Example:
 * bf_prep 0002 0103 0002 bifile.rpd
 ********************************************************/
@@ -53,7 +53,7 @@ const char* headerstr = "ONIXHUBX";
 
 int main(int argc, char* argv[])
 {
-	uint16_t hwid, minhwrev, fwver;
+	uint16_t hwid, hwrev, fwver;
 	int fd_in, fd_out;
 	size_t file_len, trimmed_len;
 	char* filemem;
@@ -63,12 +63,12 @@ int main(int argc, char* argv[])
 
 	if (argc < 6)
 	{
-		printf("Usage: %s <hardware_id> <min_hardware_rev> <firmware_version> <input_bitfile> <output_file>\n", argv[0]);
+		printf("Usage: %s <hardware_id> <hardware_rev> <firmware_version> <input_bitfile> <output_file>\n", argv[0]);
 		exit(-1);
 	}
 
 	hwid = (uint16_t)strtoul(argv[1], NULL, 16);
-	minhwrev = (uint16_t)strtoul(argv[2], NULL, 16);
+	hwrev = (uint16_t)strtoul(argv[2], NULL, 16);
 	fwver = (uint16_t)strtoul(argv[3], NULL, 16);
 
 	fd_in = open(argv[4], O_RDONLY | O_BINARY);
@@ -147,8 +147,8 @@ int main(int argc, char* argv[])
 	SHA1Update(&ctx, (unsigned char const*)filemem, trimmed_len);
 	SHA1Final(hash, &ctx);
 
-	printf("File info:\nHardware id: %#06X\nMinimum hardware revision: %#06X\nFirmware version: %#06X\nOriginal length: %llu\nTrimmed length: %llu\nSHA-1 hash: ",
-		hwid, minhwrev, fwver, (unsigned long long)file_len, (unsigned long long)trimmed_len);
+	printf("File info:\nHardware id: %#06X\nHardware revision: %#06X\nFirmware version: %#06X\nOriginal length: %llu\nTrimmed length: %llu\nSHA-1 hash: ",
+		hwid, hwrev, fwver, (unsigned long long)file_len, (unsigned long long)trimmed_len);
 	
 	for (int i = 0; i < 20; i++)
 		printf("%02X", hash[i]);
@@ -171,7 +171,7 @@ int main(int argc, char* argv[])
 	memcpy(header, headerstr, 8);
 	memcpy(header + 8, &headerver, 2);
 	memcpy(header + 10, &hwid, 2);
-	memcpy(header + 12, &minhwrev, 2);
+	memcpy(header + 12, &hwrev, 2);
 	memcpy(header + 14, &fwver, 2);
 	memcpy(header + 16, &size, 8);
 	memcpy(header + 24, hash, 20);

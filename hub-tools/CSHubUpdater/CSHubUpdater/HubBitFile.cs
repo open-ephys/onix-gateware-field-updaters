@@ -1,14 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Security.Policy;
-using System.Text;
-using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.IO.Compression;
-using System.Threading;
 using System.Runtime.CompilerServices;
 
 namespace CSHubUpdater

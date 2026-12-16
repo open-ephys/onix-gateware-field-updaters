@@ -26,7 +26,7 @@ namespace CSHubUpdater.Tests
             var ex = await Assert.ThrowsAsync<ArgumentException>(() => OnixHub.CreateFromHubInfoAsync(
                 () => { opened = true; return new FakeHub(); }, 0, 99, new InstantTiming()));
 
-            Assert.Contains("not supported", ex.Message);
+            Assert.Equal("This updater does not support Hub ID 99.", ex.Message);
             Assert.False(opened);
         }
 
@@ -61,9 +61,9 @@ namespace CSHubUpdater.Tests
             // The file is for hub 4 (Rhs2116), but the headstage reports hub 2
             var fake = new FakeHub(hubId: 2);
 
-            var ex = await Assert.ThrowsAsync<ArgumentException>(() => Connect(fake, hubId: 4));
+            var ex = await Assert.ThrowsAsync<IOException>(() => Connect(fake, hubId: 4));
 
-            Assert.Contains("Invalid Hub detected", ex.Message);
+            Assert.StartsWith("The headstage is Headstage 64, not Headstage Rhs2116.", ex.Message);
             Assert.Equal(0u, fake.PortVoltageWrites[^1]);
             Assert.True(fake.IsDisposed);
         }

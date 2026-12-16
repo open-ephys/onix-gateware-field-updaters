@@ -1,17 +1,8 @@
 ﻿using oni;
-using System;
-using System.CodeDom;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics.Eventing.Reader;
-using System.Linq;
-using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Security.Policy;
-using System.Text;
-using System.Threading.Tasks;
 
 
 namespace CSHubUpdater
@@ -355,22 +346,26 @@ namespace CSHubUpdater
             cancellationToken.TryReset();
             cancellationToken.CancelAfter(msTimeout);
             var token = cancellationToken.Token;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
             ProgrammingStatus status;
             ProgrammingStatus test = ProgrammingStatus.WAIT_DATA;
             if (crossLinkCheck) test |= ProgrammingStatus.DONE;
             while (((status = ReadProgrammer()) & test) == 0)
             {
                 token.ThrowIfCancellationRequested();
+                BackOff(waited);
             }
             return status;
         }
+
         /// <returns>The last status read: still busy if the wait timed out.</returns>
         ProgrammingStatus WaitWhileBusy(int msTimeout)
         {
-            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var waited = System.Diagnostics.Stopwatch.StartNew();
             ProgrammingStatus status;
-            while ((status = ReadProgrammer()).HasFlag(ProgrammingStatus.BUSY) && timer.ElapsedMilliseconds < msTimeout)
+            while ((status = ReadProgrammer()).HasFlag(ProgrammingStatus.BUSY) && waited.ElapsedMilliseconds < msTimeout)
             {
+                BackOff(waited);
             }
             return status;
         }
@@ -380,10 +375,25 @@ namespace CSHubUpdater
             cancellationToken.TryReset();
             cancellationToken.CancelAfter(msTimeout);
             var token = cancellationToken.Token;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
             ProgrammingStatus test = ProgrammingStatus.BUSY;
             while ((ReadProgrammer() & test) != 0)
             {
                 token.ThrowIfCancellationRequested();
+                BackOff(waited);
+            }
+        }
+
+        // NB: Poll as fast as the link allows during short waits, such as the
+        // one after each chunk of a write, which happen thousands of times. A
+        // sleep there would add minutes to a write, because Thread.Sleep(1) can
+        // take 15 ms. During long waits, such as the erase, pause between
+        // reads, so the wait does not load the link and a core for seconds.
+        static void BackOff(System.Diagnostics.Stopwatch waited)
+        {
+            if (waited.ElapsedMilliseconds >= 20)
+            {
+                Thread.Sleep(1);
             }
         }
 
@@ -424,14 +434,8 @@ namespace CSHubUpdater
         internal static async Task<OnixHub> CreateFromHubInfoAsync(Func<IRegisterAccess> openRegisters, int portIndex, uint hubId, HubTiming timing,
             bool poweredExternally = false)
         {
-            var assembly = Assembly.GetExecutingAssembly();
-            var deviceType = assembly.GetTypes().FirstOrDefault(t =>
-            {
-                var attr = t.GetCustomAttribute<HubIDAttribute>();
-                if (attr == null) return false;
-                if (attr.ID != hubId) return false;
-                return t.IsClass && !t.IsAbstract && typeof(OnixHub).IsAssignableFrom(t);
-            }) ?? throw new ArgumentException($"Hub ID not supported {hubId}");
+            var deviceType = HubTypes.Find(hubId)
+                ?? throw new ArgumentException($"This updater does not support {HubTypes.Name(hubId)}.");
 
             // NB: Opening the context throws the ONI error itself (for example,
             // when another program holds the host index), which is the message
@@ -456,7 +460,8 @@ namespace CSHubUpdater
             {
                 if (hub.HubId != hubId)
                 {
-                    throw new ArgumentException($"Invalid Hub detected. Expected {hubId}, Reported {hub.HubId}");
+                    throw new IOException($"The headstage is {HubTypes.Name(hub.HubId)}, not {HubTypes.Name(hubId)}. " +
+                        "Choose a firmware file for this headstage.");
                 }
             });
         }

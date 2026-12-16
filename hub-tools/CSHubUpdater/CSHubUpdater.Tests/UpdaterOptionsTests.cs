@@ -21,6 +21,38 @@ namespace CSHubUpdater.Tests
             Assert.Equal(" (headstage powered externally, any firmware version allowed)", options.TitleSuffix);
         }
 
+        [Fact]
+        public void ParsesDriverAndHostIndex()
+        {
+            Assert.True(UpdaterOptions.TryParse(["--driver", "xillybus", "--host-index", "1"], out var options, out _));
+
+            Assert.Equal("xillybus", options.Driver);
+            Assert.Equal(1, options.HostIndex);
+            Assert.Equal(" (driver xillybus, controller 1)", options.TitleSuffix);
+        }
+
+        [Fact]
+        public void DefaultsToTheFirstRiffaController()
+        {
+            Assert.True(UpdaterOptions.TryParse([], out var options, out _));
+
+            Assert.Equal("riffa", options.Driver);
+            Assert.Equal(0, options.HostIndex);
+        }
+
+        [Theory]
+        [InlineData("--host-index")]
+        [InlineData("--host-index", "one")]
+        [InlineData("--host-index", "-1")]
+        [InlineData("--driver")]
+        [InlineData("--driver", "--external-power")]
+        public void RejectsASwitchWithoutAValidValue(params string[] args)
+        {
+            Assert.False(UpdaterOptions.TryParse(args, out _, out var error));
+
+            Assert.Contains(args[0], error);
+        }
+
         // A mistyped --external-power must not be ignored: the updater would
         // then power the port of a headstage that has its own supply
         [Theory]

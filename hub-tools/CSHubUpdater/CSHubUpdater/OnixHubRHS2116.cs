@@ -1,13 +1,6 @@
-﻿using oni;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace CSHubUpdater
 {
-    [HubID(4)]
+    [HubID(4, "Headstage Rhs2116")]
     internal class OnixHubRHS2116(OnixPort port) : OnixHub(port)
     {
         // NB: Confirmed on hardware: after an interrupted write, a power cycle

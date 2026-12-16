@@ -1,13 +1,6 @@
-﻿using oni;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace CSHubUpdater
 {
-    [HubID(2)]
+    [HubID(2, "Headstage 64")]
     internal class OnixHubHS64(OnixPort port) : OnixHub(port)
     {
         protected override async Task<double?> PowerHub()
@@ -19,10 +12,12 @@ namespace CSHubUpdater
             const double VoltageIncrement = 0.2;
 
             SetVoltage(0.0);
-            Timing.Sleep(1000);
+            await Timing.Delay(1000);
 
             // Start with brief high voltage to charge caps
             SetVoltage(ChargeVoltage);
+            // NB: Blocks, rather than awaits, because the pulse must be brief and an
+            // await can resume later than asked
             Timing.Sleep(10);
 
             // Ramp voltage down to find the highest voltage at which the link
@@ -34,7 +29,7 @@ namespace CSHubUpdater
             {
                 lostAt = searchVoltage;
                 SetVoltage(lostAt);
-                Timing.Sleep(200);
+                await Timing.Delay(200);
                 if (!CheckLinkState())
                 {
                     if (lostAt == MaxVoltage)
@@ -53,9 +48,13 @@ namespace CSHubUpdater
             }
 
             SetVoltage(MinVoltage);
-            Timing.Sleep(100);
+            await Timing.Delay(100);
             SetVoltage(0);
-            await Timing.Delay(1000);
+            // NB: Headstage 64 must stay unpowered this long before the operating
+            // voltage is applied, because of a flaw in its hardware design. 1 s,
+            // as bonsai-onix1 uses, is not enough. Do not shorten this without
+            // testing on hardware.
+            await Timing.Delay(5000);
 
             // NB: Empirical from tethers of different lengths. Targets 5.0 V
             // to 5.3 V at the headstage, which gives full operation while

@@ -50,7 +50,7 @@ namespace CSHubUpdater.Tests
             Assert.All(data[1001..], b => Assert.Equal(0xFF, b));
         }
 
-        async Task<IHubBitFile> PrepareAndLoad(byte[] input, string hardwareId, string minHardwareRev, string firmwareVersion)
+        async Task<IHubBitFile> PrepareAndLoad(byte[] input, string hardwareId, string hardwareRev, string firmwareVersion)
         {
             var bfPrep = FindBfPrep();
             var inputPath = Path.Combine(temp.Path, "image.bit");
@@ -59,7 +59,7 @@ namespace CSHubUpdater.Tests
 
             var startInfo = new ProcessStartInfo(bfPrep)
             {
-                ArgumentList = { hardwareId, minHardwareRev, firmwareVersion, inputPath, outputPath },
+                ArgumentList = { hardwareId, hardwareRev, firmwareVersion, inputPath, outputPath },
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };

@@ -106,8 +106,20 @@ namespace CSHubUpdater.Tests
             using var hub = await Connect(fake);
 
             int charge = fake.Events.IndexOf("pwr 100");
-            Assert.Equal(["pwr 0", "sleep 1000", "pwr 100", "sleep 10", "pwr 65"], fake.Events[(charge - 2)..(charge + 3)]);
+            Assert.Equal(["pwr 0", "delay 1000", "pwr 100", "sleep 10", "pwr 65"], fake.Events[(charge - 2)..(charge + 3)]);
             Assert.Single(fake.Events, e => e == "pwr 100");
+        }
+
+        // NB: Headstage 64 does not start reliably after a shorter off period,
+        // because of a flaw in its hardware design. Confirmed on hardware.
+        [Fact]
+        public async Task Hs64StaysOffForFiveSecondsBeforeTheOperatingVoltage()
+        {
+            var fake = new FakeHub(hubId: 2) { LocksAt = register => register >= 39 };
+
+            using var hub = await Connect(fake);
+
+            Assert.Equal(["pwr 0", "delay 5000", $"pwr {fake.PortVoltageWrites[^1]}"], fake.Events[^4..^1]);
         }
 
         [Fact]
