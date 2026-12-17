@@ -81,7 +81,27 @@ namespace OnixHubUpdater.Tests
                 flashIncomplete: true);
 
             Assert.True(check.CanWrite);
-            Assert.Equal("The last write did not finish. Ready to write firmware 0.5 again.", check.Message);
+            Assert.Equal("The last write did not finish. Ready to write firmware 0.5.", check.Message);
+        }
+
+        [Fact]
+        public void RefusesAnOlderVersionAfterAnUnfinishedWrite()
+        {
+            var check = UpdateCheck.Evaluate(File, new TestHub { FwVersion = 0x0100 }, allowAnyVersion: false,
+                flashIncomplete: true);
+
+            Assert.False(check.CanWrite);
+            Assert.Equal("The headstage has firmware 1.0, which is newer than this file's 0.5.", check.Message);
+        }
+
+        [Fact]
+        public void AllowsAnOlderVersionAfterAnUnfinishedWriteWhenAsked()
+        {
+            var check = UpdateCheck.Evaluate(File, new TestHub { FwVersion = 0x0100 }, allowAnyVersion: true,
+                flashIncomplete: true);
+
+            Assert.True(check.CanWrite);
+            Assert.Equal("Ready to write firmware 0.5 over 1.0 (any version allowed).", check.Message);
         }
 
         [Fact]

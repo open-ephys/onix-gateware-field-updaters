@@ -121,7 +121,12 @@ namespace OnixHubUpdater
                 writeWarningLabel.Text = "The last write did not finish. Do not turn off or unplug the headstage " +
                     "until a write succeeds.";
             }
-            writeWarningLabel.Visible = isUpdating || flashIncomplete;
+            else if (hub is not null && !hub.HasBackupImage)
+            {
+                writeWarningLabel.Text = "This headstage has no backup image. If a firmware update fails and " +
+                    "cannot be completed, it may need to be returned for repair.";
+            }
+            writeWarningLabel.Visible = isUpdating || flashIncomplete || hub?.HasBackupImage == false;
         }
 
         [DllImport("user32.dll")]

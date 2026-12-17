@@ -7,8 +7,8 @@ namespace OnixHubUpdater
     internal sealed record UpdateCheck(bool CanWrite, string Message)
     {
         /// <param name="flashIncomplete">The last write to this headstage did
-        /// not finish, so its flash must be written again whatever version it
-        /// reports.</param>
+        /// not finish, so its flash must be written again even with the version
+        /// it reports. An older version still needs allowAnyVersion.</param>
         public static UpdateCheck Evaluate(IHubBitFile file, IHubConnection hub, bool allowAnyVersion, bool flashIncomplete = false)
         {
             string fileVersion = HubTypes.FormatVersion(file.FwVer);
@@ -26,9 +26,9 @@ namespace OnixHubUpdater
                     $"but the headstage is revision {HubTypes.FormatVersion(hub.HwRevision)}.");
             }
 
-            if (flashIncomplete)
+            if (flashIncomplete && file.FwVer >= hub.FwVersion)
             {
-                return new(true, $"The last write did not finish. Ready to write firmware {fileVersion} again.");
+                return new(true, $"The last write did not finish. Ready to write firmware {fileVersion}.");
             }
 
             // NB: A headstage running its backup image needs its main image

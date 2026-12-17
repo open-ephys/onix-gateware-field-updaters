@@ -77,14 +77,18 @@ and then nothing is written.
 
 If a write fails, the updater keeps the headstage powered and offers to write
 it again. The headstage keeps running its current firmware until it is powered
-down, so a retry can usually recover it. If it is powered down before a write
-succeeds, it may not start again, and then needs to be returned for repair.
+down, so writing again usually succeeds.
 
 Some headstages (currently Headstage Rhs2116) have a backup image, which they
 start from when the main image is incomplete. For these, the updater also
 offers to restart the headstage into its backup image and write again. This
 clears a programmer that stays busy after an interrupted write, which writing
 again cannot.
+
+For a headstage without a backup image, writing firmware carries some risk: if
+a write fails and cannot be completed, the headstage may need to be returned for
+repair. The window shows a warning when the connected headstage has no backup
+image.
 
 > [!WARNING]
 > Do not unplug the headstage, end the updater or put the computer to sleep
@@ -94,32 +98,14 @@ again cannot.
 
 ### Command-line switches
 
-These are for recovery and development, not normal updates. The window title
-lists the switches in effect, and an unknown switch stops the updater from
-starting.
+These are for development, not normal updates. The window title lists the
+switches in effect, and an unknown switch stops the updater from starting.
 
 | Switch | Effect |
 |--------|--------|
 | `--allow-any-version` | Write firmware even if it is not newer than the headstage's. |
 | `--external-power` | The headstage has its own supply: the updater keeps the port at 0 V, and does not restart the headstage after a write. |
 | `--virtual-hub` | Debug builds only: simulate a headstage, to try the window without hardware. |
-
-### Recovering a headstage after a failed write
-
-For a headstage with a backup image, use the restart option in the failure
-dialog. For other headstages, if a write fails and retrying does not succeed, do
-not disconnect or close the updater: that powers the headstage down, and it may
-not start again. Instead:
-
-1. Power the headstage from a bench supply set to its current operating
-   voltage, so it stays powered when the port turns off.
-2. Disconnect and close the updater. The port turns off, and the headstage
-   keeps running on the bench supply.
-3. Start the updater with `--external-power` (and `--allow-any-version` if
-   the firmware version is not newer), and write the firmware again.
-4. After a successful write, power-cycle the bench supply to start the new
-   firmware. Then disconnect the bench supply, start the updater without
-   `--external-power` and connect to check the headstage's firmware version.
 
 ## Hub updater development
 
