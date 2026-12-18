@@ -118,8 +118,9 @@ liboni can load its drivers.
    release. Its `OnixHubUpdater-signed` artifact (kept for 7 days) is the exe
    built and signed as a release's is, with version 0.0.0-dev.
 2. Test that exe on hardware, with each supported headstage.
-3. Tag the commit with the version and push the tag, for example
-   `git tag v1.2.3` and `git push origin v1.2.3`. The commit must be on `main`.
+3. Tag the commit with the version, prefixed with `onix-hub-updater-v`, and push
+   the tag, for example `git tag onix-hub-updater-v1.2.3` and
+   `git push origin onix-hub-updater-v1.2.3`. The commit must be on `main`.
 4. CI builds and tests the updater, sets its version from the tag (it shows in
    the title bar), signs it, and attaches `OnixHubUpdater.exe` to a draft
    release for the tag.
