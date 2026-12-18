@@ -6,13 +6,13 @@ steps:
 ### 1. Prepare your bitfile using `bf_prep`
 
 ```
-bf_prep <hardware_id> <min_hardware_rev> <firmware_version> <input_bitfile> <output_file>
+bf_prep <hardware_id> <hardware_rev> <firmware_version> <input_bitfile> <output_file>
 ```
 Where,
 
 - `hardware_id`: ONIX hardware ID in hex format
-- `min_hardware_rev`: Minimum hardware version required to accept the new
-   firmware version in hex format
+- `hardware_rev`: The hardware revision the firmware is for, in hex format. The
+  updater writes the firmware only to a headstage with exactly this revision.
 - `firmware_version`: The version of the firmware being prepared in hex format
 
 For example,
@@ -22,8 +22,8 @@ bf_prep 0004 0200 0005 headstage_rhs2116.bit headstage_rhs2116.onix
 ```
 
 Creates a ONI hub bitfile for ONIX Hardware ID 0004 (Rhs2116 headsteage).
-Hardware revision 2.0 (rev. B) or higher is requred. The firmware version
-that we are preparing for this update is 5.0.
+The firmware is for hardware revision 2.0 only. The firmware version that we
+are preparing for this update is 0.5.
 
 ### 2. Prepare your bitfile using `hub-programmer`
 
@@ -48,11 +48,26 @@ succesful using the `H` command.
 
 ## Updating with the hub updater
 
-The hub updater (`CSHubUpdater`) writes a firmware file prepared with `bf_prep`
-to a headstage connected to an ONIX controller. It refuses a file for a
-different headstage or hardware revision. It also refuses a file whose firmware
-version is not newer than the headstage's, unless the headstage is running its
-backup firmware.
+The hub updater (`OnixHubUpdater`) writes a firmware file prepared with `bf_prep`
+to a headstage connected to an ONIX controller. Everything happens in one
+window, in three steps:
+
+1. **Choose the firmware file.** The window shows which headstage the file is
+   for, and its hardware revision and firmware version.
+2. **Connect.** Plug in the headstage, choose its port and press Connect. The
+   controller driver (`riffa`) and host index (0) suit a computer with one
+   ONIX controller; choose another host index to use a second controller. The
+   updater powers the port with the power-up sequence for that type of
+   headstage, then shows the connected headstage's details. Disconnect powers
+   it down again.
+3. **Update firmware.** The button is enabled only if the file may be written
+   to the connected headstage, and the status line says why not otherwise.
+   After the write, the updater restarts the headstage and checks that it runs
+   the new firmware.
+
+The updater refuses a file for a different headstage or hardware revision. It
+also refuses a file whose firmware version is not newer than the headstage's,
+unless the headstage is running its backup firmware.
 
 Before each write, including a retry, the updater tests the link to the
 headstage for 5 s, or 10 s for a headstage without a backup image. The test
@@ -62,14 +77,18 @@ and then nothing is written.
 
 If a write fails, the updater keeps the headstage powered and offers to write
 it again. The headstage keeps running its current firmware until it is powered
-down, so a retry can usually recover it. If it is powered down before a write
-succeeds, it may not start again, and then needs to be returned for repair.
+down, so writing again usually succeeds.
 
 Some headstages (currently Headstage Rhs2116) have a backup image, which they
 start from when the main image is incomplete. For these, the updater also
 offers to restart the headstage into its backup image and write again. This
 clears a programmer that stays busy after an interrupted write, which writing
 again cannot.
+
+For a headstage without a backup image, writing firmware carries some risk: if
+a write fails and cannot be completed, the headstage may need to be returned for
+repair. The window shows a warning when the connected headstage has no backup
+image.
 
 > [!WARNING]
 > Do not unplug the headstage, end the updater or put the computer to sleep
@@ -79,43 +98,26 @@ again cannot.
 
 ### Command-line switches
 
-These are for recovery and development, not normal updates. The updater's
-window titles list the switches in effect, and an unknown switch stops it from
-starting.
+These are for development, not normal updates. The window title lists the
+switches in effect, and an unknown switch stops the updater from starting.
 
 | Switch | Effect |
 |--------|--------|
 | `--allow-any-version` | Write firmware even if it is not newer than the headstage's. |
 | `--external-power` | The headstage has its own supply: the updater keeps the port at 0 V, and does not restart the headstage after a write. |
-
-### Recovering a headstage after a failed write
-
-For a headstage with a backup image, use the update dialog's restart option.
-For other headstages, if a write fails and retrying does not succeed, do not
-close the update dialog: that powers the headstage down, and it may not start
-again. Instead:
-
-1. Power the headstage from a bench supply set to its current operating
-   voltage, so it stays powered when the port turns off.
-2. Close the update dialog and the updater. The port turns off, and the
-   headstage keeps running on the bench supply.
-3. Start the updater with `--external-power` (and `--allow-any-version` if
-   the firmware version is not newer), and write the firmware again.
-4. After a successful write, power-cycle the bench supply to start the new
-   firmware. Then disconnect the bench supply and open the update dialog
-   without `--external-power` to check the headstage's firmware version.
+| `--virtual-hub` | Debug builds only: simulate a headstage, to try the window without hardware. |
 
 ## Hub updater development
 
-The hub updater (`CSHubUpdater`) is a .NET 8 Windows Forms app. It builds for
+The hub updater (`OnixHubUpdater`) is a .NET 8 Windows Forms app. It builds for
 x64 only.
 
 ```
-dotnet build CSHubUpdater/CSHubUpdater.sln -c Release
-dotnet test CSHubUpdater/CSHubUpdater.sln -c Release
+dotnet build OnixHubUpdater/OnixHubUpdater.sln -c Release
+dotnet test OnixHubUpdater/OnixHubUpdater.sln -c Release
 ```
 
 The tests run without hardware: they use a simulated hub and liboni's test
 driver. The `bf_prep` round-trip tests need a Release x64 build of `bf_prep`;
 they are skipped without one. Before a release, also run the
-[hardware test checklist](CSHubUpdater/HARDWARE-TESTING.md).
+[hardware test checklist](OnixHubUpdater/HARDWARE-TESTING.md).

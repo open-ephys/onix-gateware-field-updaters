@@ -27,14 +27,14 @@ jobs:
         run: msbuild hub-tools/bf_prep/bf_prep.sln /p:Configuration=Release /p:Platform=x64 /m /nologo
 
       - name: Build hub updater
-        run: dotnet build hub-tools/CSHubUpdater/CSHubUpdater.sln -c Release
+        run: dotnet build hub-tools/OnixHubUpdater/OnixHubUpdater.sln -c Release
 
       - name: Test hub updater
         # BF_PREP_PATH makes the bf_prep round-trip tests fail, rather than
         # skip, if bf_prep is missing
         env:
           BF_PREP_PATH: ${{ github.workspace }}\hub-tools\bf_prep\x64\Release\bf_prep.exe
-        run: dotnet test hub-tools/CSHubUpdater/CSHubUpdater.sln -c Release --no-build --logger "trx" --results-directory TestResults
+        run: dotnet test hub-tools/OnixHubUpdater/OnixHubUpdater.sln -c Release --no-build --logger "trx" --results-directory TestResults
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -48,4 +48,4 @@ jobs:
           if-no-files-found: error
           path: |
             hub-tools/bf_prep/x64/Release/bf_prep.exe
-            hub-tools/CSHubUpdater/CSHubUpdater/bin/x64/Release/net8.0-windows/
+            hub-tools/OnixHubUpdater/OnixHubUpdater/bin/x64/Release/net8.0-windows/
