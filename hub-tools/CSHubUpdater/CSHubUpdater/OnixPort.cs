@@ -4,7 +4,9 @@ namespace CSHubUpdater
     /// A headstage port on an ONIX controller: the registers to reach it
     /// through, which port it is, and how to wait for the hardware.
     /// </summary>
-    internal sealed record OnixPort(IRegisterAccess Registers, int Index, HubTiming Timing)
+    /// <param name="PoweredExternally">The headstage has its own supply, so
+    /// the port must not power it: the port voltage stays at 0.</param>
+    internal sealed record OnixPort(IRegisterAccess Registers, int Index, HubTiming Timing, bool PoweredExternally = false)
     {
         /// <summary>
         /// The port controller, which sets the port voltage and reports the

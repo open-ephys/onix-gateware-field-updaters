@@ -66,7 +66,17 @@ namespace CSHubUpdater.Tests
         public Action<FakeHub>? OnPowerUp { get; set; }
 
         // Fault injection
+        /// <summary>
+        /// The headstage has its own supply: the link is up and the programmer
+        /// keeps its state whatever the port voltage.
+        /// </summary>
+        public bool ExternalSupply { get; set; }
         public bool BusyAtStart { get; set; }
+        /// <summary>
+        /// Status reads that report busy while the programmer is idle, before
+        /// it reports ready.
+        /// </summary>
+        public int BusyReadsAtStart { get; set; }
         public bool EraseFails { get; set; }
         public bool NeverReady { get; set; }
         public int? WriteFailsAtWord { get; set; }
@@ -87,7 +97,7 @@ namespace CSHubUpdater.Tests
         /// </summary>
         public List<string> Events { get; } = [];
 
-        bool IsLocked => portVoltage > 0 && LocksAt(portVoltage);
+        bool IsLocked => ExternalSupply || (portVoltage > 0 && LocksAt(portVoltage));
 
         public uint ReadRegister(uint deviceAddress, uint registerAddress)
         {
@@ -170,7 +180,7 @@ namespace CSHubUpdater.Tests
             portVoltage = value;
             PortVoltageWrites.Add(value);
             Events.Add($"pwr {value}");
-            if (value == 0)
+            if (value == 0 && !ExternalSupply)
             {
                 // Powering down resets the programmer
                 state = ProgrammerState.Idle;
@@ -186,6 +196,12 @@ namespace CSHubUpdater.Tests
         {
             if (BusyAtStart && state == ProgrammerState.Idle)
             {
+                return ProgrammingStatus.BUSY;
+            }
+
+            if (BusyReadsAtStart > 0 && state == ProgrammerState.Idle)
+            {
+                BusyReadsAtStart--;
                 return ProgrammingStatus.BUSY;
             }
 

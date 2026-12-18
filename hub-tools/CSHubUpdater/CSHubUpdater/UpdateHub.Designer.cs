@@ -53,6 +53,8 @@
             progressUpdate = new ProgressBar();
             programButton = new Button();
             cancelButton = new Button();
+            writeWarningLabel = new Label();
+            statusLabel = new Label();
             groupBox1.SuspendLayout();
             groupBox2.SuspendLayout();
             SuspendLayout();
@@ -249,7 +251,7 @@
             // 
             // progressUpdate
             // 
-            progressUpdate.Location = new Point(12, 307);
+            progressUpdate.Location = new Point(12, 344);
             progressUpdate.Name = "progressUpdate";
             progressUpdate.Size = new Size(705, 34);
             progressUpdate.TabIndex = 8;
@@ -276,12 +278,33 @@
             cancelButton.UseVisualStyleBackColor = true;
             cancelButton.Click += cancelButton_Click;
             // 
+            // writeWarningLabel
+            // 
+            writeWarningLabel.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            writeWarningLabel.ForeColor = Color.Firebrick;
+            writeWarningLabel.Location = new Point(12, 289);
+            writeWarningLabel.Name = "writeWarningLabel";
+            writeWarningLabel.Size = new Size(705, 50);
+            writeWarningLabel.TabIndex = 11;
+            writeWarningLabel.TextAlign = ContentAlignment.MiddleLeft;
+            writeWarningLabel.Visible = false;
+            // 
+            // statusLabel
+            // 
+            statusLabel.Location = new Point(12, 384);
+            statusLabel.Name = "statusLabel";
+            statusLabel.Size = new Size(705, 50);
+            statusLabel.TabIndex = 12;
+            statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            // 
             // UpdateHub
             // 
             AutoScaleDimensions = new SizeF(10F, 25F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(734, 356);
+            ClientSize = new Size(734, 446);
             ControlBox = false;
+            Controls.Add(writeWarningLabel);
+            Controls.Add(statusLabel);
             Controls.Add(cancelButton);
             Controls.Add(programButton);
             Controls.Add(progressUpdate);
@@ -317,6 +340,8 @@
         private ProgressBar progressUpdate;
         private Button programButton;
         private Button cancelButton;
+        private Label writeWarningLabel;
+        private Label statusLabel;
         private TextBox hMode;
         private Label label7;
         private TextBox hSafeFwVer;

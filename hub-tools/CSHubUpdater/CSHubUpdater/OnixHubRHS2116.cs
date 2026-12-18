@@ -10,20 +10,23 @@ namespace CSHubUpdater
     [HubID(4)]
     internal class OnixHubRHS2116(OnixPort port) : OnixHub(port)
     {
+        // NB: Confirmed on hardware: after an interrupted write, a power cycle
+        // starts the backup image
+        public override bool HasBackupImage => true;
+
         protected override async Task<double?> PowerHub()
         {
-            const double MinVoltage = 3.3;
-            const double MaxVoltage = 4.4;
+            const double MinVoltage = 3.6;
+            const double MaxVoltage = 4.8;
             const double VoltageOffset = 2.0;
             const double VoltageIncrement = 0.2;
 
-            double voltage = MinVoltage;
-            for (; voltage <= MaxVoltage; voltage += VoltageIncrement)
+            foreach (var searchVoltage in SearchVoltages(MinVoltage, MaxVoltage, VoltageIncrement))
             {
-                await SetPortVoltage(voltage);
+                await SetPortVoltage(searchVoltage);
                 if (CheckLinkState())
                 {
-                    voltage += VoltageOffset;
+                    double voltage = Math.Round(searchVoltage + VoltageOffset, 1);
                     await SetPortVoltage(voltage);
                     return CheckLinkState() ? voltage : null;
                 }
