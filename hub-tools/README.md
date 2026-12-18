@@ -1,23 +1,34 @@
-## Download
+# Hub tools
 
-Each [release](https://github.com/open-ephys/onix-gateware-field-updaters/releases)
-has `OnixHubUpdater.exe`, the hub updater, which writes firmware to a headstage.
-It runs on 64-bit Windows without installing anything. It is a single file with
-.NET and liboni built in, so it is large (about 70 MB) and takes a moment to
-start the first time. It is signed by Open Ephys, and so are the libraries it
-extracts when it starts.
+Tools for updating the firmware of ONIX headstages:
 
-## Usage
+- `OnixHubUpdater`: the hub updater, a Windows app that writes a firmware
+  update to a headstage connected to an ONIX controller. It is the only one of
+  these tools that is released.
+- `bf_prep`: prepares an `.onix` firmware update file from a headstage
+  bitfile. Internal to Open Ephys.
+- `programmer` (`hub-programmer`): writes an `.onix` file from the command line.
+  Internal to Open Ephys.
 
-Open Ephys provides firmware updates as `.onix` files, each for one type of
-headstage and one hardware revision. The hub updater (`OnixHubUpdater`) writes
-one to a headstage connected to an ONIX controller. Everything happens in one
-window, in three steps:
+The comment at the top of `bf_prep.c` and `hub-programmer.c` explains their
+usage. Build them with Visual Studio from `bf_prep/bf_prep.sln` and
+`programmer/hub-programmer.sln` (Release, x64).
+
+## OnixHubUpdater usage
+
+Download `OnixHubUpdater.exe` from the
+[latest release](https://github.com/open-ephys/onix-gateware-field-updaters/releases/latest),
+and get the `.onix` file for your headstage from Open Ephys. Each `.onix` file
+is for one type of headstage and one hardware revision.
+
+The updater runs on 64-bit Windows without installing anything. It has .NET and
+liboni built in, so it is large (about 70 MB) and takes a moment to start the
+first time. Everything happens in one window, in three steps:
 
 1. **Choose the firmware file.** The window shows which headstage the file is
    for, and its hardware revision and firmware version.
 
-   ![The updater with a firmware file for Headstage Rhs2116 chosen, before connecting](images/hub-updater-file-chosen.png)
+   <img src="images/hub-updater-file-chosen.png" width="50%" alt="The updater with a firmware file for Headstage Rhs2116 chosen, before connecting">
 
 2. **Connect.** Plug in the headstage, choose its port and press Connect. The
    controller driver (`riffa`) and host index (0) suit a computer with one
@@ -26,7 +37,7 @@ window, in three steps:
    headstage, then shows the connected headstage's details. Disconnect powers
    it down again.
 
-   ![The updater connected to a Headstage Rhs2116 on port B, ready to write](images/hub-updater-connected.png)
+   <img src="images/hub-updater-connected.png" width="50%" alt="The updater connected to a Headstage Rhs2116 on port B, ready to write">
 
 3. **Update firmware.** The button is enabled only if the file may be written
    to the connected headstage, and the status line says why not otherwise.
@@ -113,11 +124,3 @@ liboni can load its drivers.
    the title bar), signs it, and attaches `OnixHubUpdater.exe` to a draft
    release for the tag.
 5. Check the draft release and its notes on GitHub, then publish it.
-
-## Internal tools
-
-`bf_prep` and `hub-programmer` are tools for Open Ephys and are not part of the
-releases. `bf_prep` prepares an `.onix` file from a headstage bitfile, and
-`hub-programmer` writes one from the command line. The comment at the top of
-each source file explains its usage. Build them with Visual Studio from
-`bf_prep/bf_prep.sln` and `programmer/hub-programmer.sln` (Release, x64).
