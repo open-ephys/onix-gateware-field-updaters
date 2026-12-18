@@ -1,9 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -12,11 +13,33 @@
     <Platforms>x64</Platforms>
     <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <PlatformTarget>x64</PlatformTarget>
+    <!-- Releases set the version from their tag (v1.2.3 is 1.2.3). It is shown
+         in the title bar, without the commit hash the SDK would append. -->
+    <Version>0.0.0-dev</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- The portable build: a self-contained, single-file publish for win-x64
+       (the README gives the command). Everything, clroni's native DLLs included, is
+       bundled into one exe and extracted to a temporary folder when it runs.
+       Program.Main adds that folder to the DLL search path, which only works
+       if all content is extracted, because only then does
+       AppContext.BaseDirectory name the folder. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Keep in step with the version in OnixHubUpdater.Tests.csproj -->
-    <PackageReference Include="clroni" Version="6.3.3" />
+    <PackageReference Include="clroni" Version="6.3.3" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- NB: clroni copies its native DLLs to the build output but not to the
+         publish output, so publish them here -->
+    <None Include="$(Pkgclroni)\build\native\bin\x64\*.dll" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

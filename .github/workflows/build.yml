@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     branches: [main]
+    # A tag such as v1.2.3 also makes a draft release, see the release job
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -42,10 +44,43 @@ jobs:
           name: test-results
           path: TestResults/
 
+      - name: Publish portable hub updater
+        # A single self-contained exe that needs no .NET install. Release tags
+        # set its version: v1.2.3 is 1.2.3.
+        shell: bash
+        run: |
+          version_args=()
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version_args=("-p:Version=${GITHUB_REF_NAME#v}")
+          fi
+          dotnet publish hub-tools/OnixHubUpdater/OnixHubUpdater/OnixHubUpdater.csproj -c Release \
+            -r win-x64 --self-contained true -p:PublishSingleFile=true "${version_args[@]}" -o dist
+          cp hub-tools/bf_prep/x64/Release/bf_prep.exe dist/
+
       - uses: actions/upload-artifact@v7
         with:
           name: hub-tools-x64
           if-no-files-found: error
           path: |
-            hub-tools/bf_prep/x64/Release/bf_prep.exe
-            hub-tools/OnixHubUpdater/OnixHubUpdater/bin/x64/Release/net8.0-windows/
+            dist/OnixHubUpdater.exe
+            dist/bf_prep.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: hub-tools
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: hub-tools-x64
+          path: dist
+
+      - name: Create draft release
+        # A draft, so the release can be checked before it is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/OnixHubUpdater.exe dist/bf_prep.exe
+          --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --generate-notes

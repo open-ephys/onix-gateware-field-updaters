@@ -12,6 +12,8 @@ bld/
 [Ll]og/
 [Aa]rtifacts/
 TestResults/
+# Portable exes from dotnet publish -o dist, as in CI
+dist/
 
 # Visual Studio and Rider
 .vs/

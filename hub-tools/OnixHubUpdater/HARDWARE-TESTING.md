@@ -3,8 +3,10 @@
 The automated tests (`OnixHubUpdater.Tests`) check the updater against a
 simulated hub and liboni's test driver. They cannot check the power-up
 algorithms or the programmer against real headstages. Run this checklist on
-hardware before each release, and record the results in the release's pull
-request.
+hardware before each release, using the exes from CI's `hub-tools-x64`
+artifact for the commit to release (built as a release is, but with version
+0.0.0-dev), and
+record the results in the release's pull request.
 
 > [!WARNING]
 > Do not interrupt a firmware write, by unplugging the headstage, killing the
@@ -18,6 +20,16 @@ request.
 - ONIX controller firmware version
 - Headstages tested: type, hardware revision, serial number
 - Tethers used: type and length
+
+## Portable build
+
+Once, on a Windows PC that has never had .NET or Visual Studio installed:
+
+- [ ] `OnixHubUpdater.exe` starts, and its title bar shows the version.
+- [ ] Connecting to a headstage works, which shows that liboni and the riffa
+      driver load from inside the exe.
+- [ ] `bf_prep.exe` runs and prepares a firmware file that the updater
+      accepts.
 
 ## For each supported headstage, on each port (A and B)
 
