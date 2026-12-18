@@ -126,6 +126,10 @@ namespace CSHubUpdater
 
         protected abstract Task<double?> PowerHub();
 
+        /// <summary>
+        /// Whether the port controller reports a locked link. Like bonsai-onix1, this
+        /// ignores the parity pass bit.
+        /// </summary>
         public bool CheckLinkState()
         {
             var linkstate = (LinkState)registers.ReadRegister(controlDeviceAddr, (uint)ControlRegisterAddress.LINKSTATE);
@@ -422,8 +426,12 @@ namespace CSHubUpdater
         public enum LinkState : uint
         {
             None = 0,
-            Pass = 1,
-            Lock = 2
+
+            /// <summary>The SERDES link is locked.</summary>
+            Lock = 1,
+
+            /// <summary>The last packet passed its parity check.</summary>
+            Pass = 2
         }
 
         public enum HubRegisterAddress : uint

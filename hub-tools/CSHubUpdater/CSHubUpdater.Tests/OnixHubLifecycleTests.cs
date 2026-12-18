@@ -153,6 +153,21 @@ namespace CSHubUpdater.Tests
             Assert.Equal(0u, fake.PortVoltageWrites[^1]);
         }
 
+        // NB: LINKSTATE bit 0 is lock and bit 1 is parity pass
+        [Theory]
+        [InlineData(0u, false)]
+        [InlineData(1u, true)]
+        [InlineData(2u, false)]
+        [InlineData(3u, true)]
+        public async Task LinkCheckReadsTheLockBit(uint linkState, bool linkUp)
+        {
+            var fake = new FakeHub();
+            using var hub = await Connect(fake);
+            fake.LinkStateOverride = linkState;
+
+            Assert.Equal(linkUp, hub.CheckLinkState());
+        }
+
         [Theory]
         [InlineData(2, false)]
         [InlineData(4, true)]

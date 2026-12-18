@@ -33,6 +33,9 @@ Supported headstages: Headstage 64 (hub ID 2), Headstage Rhs2116 (hub ID 4).
 - [ ] Record the port voltage the power-up algorithm chose, with the shortest
       and the longest supported tether. If you can, also measure the voltage
       at the headstage: the Headstage 64 algorithm aims for 5.0 V to 5.3 V.
+- [ ] The chosen port voltage matches the one Bonsai (bonsai-onix1) chooses
+      for the same headstage and tether. Both now decide that the link is up
+      from the lock bit of LINKSTATE.
 
 ### Updating
 
