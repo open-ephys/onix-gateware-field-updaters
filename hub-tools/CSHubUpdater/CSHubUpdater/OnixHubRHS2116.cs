@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace CSHubUpdater
 {
     [HubID(4)]
-    internal class HubRHS2116(string driver, int index, int portIndex) : HubConnection(driver, index, portIndex)
+    internal class OnixHubRHS2116(OnixPort port) : OnixHub(port)
     {
         protected override async Task<double?> PowerHub()
         {
@@ -34,9 +34,9 @@ namespace CSHubUpdater
         async Task SetPortVoltage(double voltage)
         {
             SetVoltage(0.0);
-            await Task.Delay(500);
+            await Timing.Delay(500);
             SetVoltage(voltage);
-            await Task.Delay(500);
+            await Timing.Delay(500);
         }
     }
 }

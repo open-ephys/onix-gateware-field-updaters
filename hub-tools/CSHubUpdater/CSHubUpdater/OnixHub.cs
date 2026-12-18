@@ -16,11 +16,12 @@ using System.Threading.Tasks;
 
 namespace CSHubUpdater
 {
-    internal abstract class HubConnection(string driver, int index, int portIndex) : IHubConnection, INotifyPropertyChanged
+    internal abstract class OnixHub(OnixPort port) : IHubConnection, INotifyPropertyChanged
     {
-        readonly oni.Context context = new(driver, index);
-        readonly uint hubDeviceAddr = (((uint)portIndex + 1) << 8) + 254;
-        readonly uint controlDeviceAddr = (uint)portIndex + 1;
+        readonly IRegisterAccess registers = port.Registers;
+        readonly uint hubDeviceAddr = port.HubAddress;
+        readonly uint controlDeviceAddr = port.ControllerAddress;
+        protected HubTiming Timing { get; } = port.Timing;
         public ushort HubId { get; private set; }
         public ushort HwRevision { get; private set; }
         public double Voltage { get; private set; }
@@ -29,7 +30,6 @@ namespace CSHubUpdater
         public ushort FwVersion { get; private set; }
 
         const int MaxWriteWords = 16;
-        const int TimeoutMs = 5000;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -43,7 +43,7 @@ namespace CSHubUpdater
             return Task.Run(async () =>
             {
                 ResetHardware();
-                context.Refresh();
+                registers.Refresh();
 
                 double? voltage = await PowerHub();
                 if (!voltage.HasValue)
@@ -54,7 +54,7 @@ namespace CSHubUpdater
                 Voltage = voltage.Value;
 
                 //just to be sure
-                context.Refresh();
+                registers.Refresh();
                 FillInfo();
 
             });
@@ -62,27 +62,27 @@ namespace CSHubUpdater
 
         void FillInfo()
         {
-            var hwid = context.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.HWID);
+            var hwid = registers.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.HWID);
             HubId = (ushort)hwid;
             OnPropertyChanged(nameof(HubId));
-            HwRevision = (ushort)context.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.HWREV);
+            HwRevision = (ushort)registers.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.HWREV);
             OnPropertyChanged(nameof(HwRevision));
             SafeFirmware = (hwid & 0x10000) != 0;
             OnPropertyChanged(nameof(SafeFirmware));
-            SafeFwVersion = (ushort)context.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.SAFEVER);
+            SafeFwVersion = (ushort)registers.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.SAFEVER);
             OnPropertyChanged(nameof(SafeFwVersion));
-            FwVersion = (ushort)context.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.FWVER);
+            FwVersion = (ushort)registers.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.FWVER);
             OnPropertyChanged(nameof(FwVersion));
         }
 
         public async Task RestartHeadstage()
         {
                SetVoltage(3.3);
-               await Task.Delay(100);
+               await Timing.Delay(100);
                SetVoltage(0);
-               await Task.Delay(1000);
+               await Timing.Delay(1000);
                SetVoltage(Voltage);
-               await Task.Delay(500);
+               await Timing.Delay(500);
                FillInfo();
         }
 
@@ -91,7 +91,7 @@ namespace CSHubUpdater
 
         protected bool CheckLinkState()
         {
-            var linkstate = (LinkState)context.ReadRegister(controlDeviceAddr, (uint)ControlRegisterAddress.LINKSTATE);
+            var linkstate = (LinkState)registers.ReadRegister(controlDeviceAddr, (uint)ControlRegisterAddress.LINKSTATE);
             return (linkstate & LinkState.Lock) == LinkState.Lock;
         }
 
@@ -102,13 +102,25 @@ namespace CSHubUpdater
                 throw new ArgumentException("Hub voltage must be between 0 and 10");
             }
             uint param = (uint)(voltage * 10);
-            context.WriteRegister(controlDeviceAddr, (uint)ControlRegisterAddress.PWR, param); 
+            registers.WriteRegister(controlDeviceAddr, (uint)ControlRegisterAddress.PWR, param); 
         }
 
         public void Dispose()
         {
-            ResetHardware();
-            context.Dispose();
+            // NB: Release the context even if powering down fails (for example,
+            // because the link is gone). Otherwise the host index stays held and
+            // every later attempt fails until the program is restarted.
+            try
+            {
+                ResetHardware();
+            }
+            catch (Exception)
+            {
+            }
+            finally
+            {
+                registers.Dispose();
+            }
         }
 
         // NB: In v2.0 of onix, this happens automatically on reset. 
@@ -116,7 +128,7 @@ namespace CSHubUpdater
         void ResetHardware()
         {
             SetVoltage(0);
-            context.SetCustomOption((int)ONIXOption.PORTFUNC, 0);
+            registers.SetCustomOption((int)ONIXOption.PORTFUNC, 0);
         }
 
         public Task UpdateFirmware(IHubBitFile file, IProgress<int> progress)
@@ -135,7 +147,7 @@ namespace CSHubUpdater
                     }
                     bool isCrossLink = CheckCrossLinkAndSetSize(file.Data.Length);
                     WriteProgrammer(ProgrammingStatus.ENABLE);
-                    if (WaitProgrammer(cancellation, TimeoutMs).HasFlag(ProgrammingStatus.ERROR))
+                    if (WaitProgrammer(cancellation, Timing.ProgrammerTimeoutMs).HasFlag(ProgrammingStatus.ERROR))
                     {
                         throw new IOException("Error while clearing flash.");
                     }
@@ -148,7 +160,7 @@ namespace CSHubUpdater
                         {
                             WriteProgrammerData(data[written++]);
                         }
-                        if (WaitProgrammer(cancellation, TimeoutMs, isCrossLink).HasFlag(ProgrammingStatus.ERROR))
+                        if (WaitProgrammer(cancellation, Timing.ProgrammerTimeoutMs, isCrossLink).HasFlag(ProgrammingStatus.ERROR))
                         {
                             throw new IOException("Error while writing flash.");
                         }
@@ -157,7 +169,7 @@ namespace CSHubUpdater
                     }
 
                     WriteProgrammer(ProgrammingStatus.DISABLE);
-                    WaitBusy(cancellation, TimeoutMs);
+                    WaitBusy(cancellation, Timing.ProgrammerTimeoutMs);
                 }
                 catch (OperationCanceledException)
                 {
@@ -198,24 +210,24 @@ namespace CSHubUpdater
 
         void WriteProgrammer(ProgrammingStatus val)
         {
-            context.WriteRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM, (uint)val);
+            registers.WriteRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM, (uint)val);
         }
 
         ProgrammingStatus ReadProgrammer()
         {
-            return (ProgrammingStatus)context.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM);
+            return (ProgrammingStatus)registers.ReadRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM);
         }
 
         void WriteProgrammerData(uint val)
         {
-            context.WriteRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM_DATA, val);
+            registers.WriteRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM_DATA, val);
         }
 
         bool CheckCrossLinkAndSetSize(int len)
         {
             try
             {
-                context.WriteRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM_SIZE, (uint)len);
+                registers.WriteRegister(hubDeviceAddr, (uint)HubRegisterAddress.PROGRAM_SIZE, (uint)len);
             }
             catch (Exception)
             {
@@ -225,50 +237,66 @@ namespace CSHubUpdater
             return true;
         }
 
-        public static async Task<HubConnection> CreateFromHubInfoAsync(string driver, int index, int portIndex, uint hubId)
+        public static Task<OnixHub> CreateFromHubInfoAsync(string driver, int index, int portIndex, uint hubId)
         {
-            var assembly = Assembly.GetExecutingAssembly(); ;
+            return CreateFromHubInfoAsync(() => new OniRegisterAccess(driver, index), portIndex, hubId, HubTiming.Default);
+        }
+
+        internal static async Task<OnixHub> CreateFromHubInfoAsync(Func<IRegisterAccess> openRegisters, int portIndex, uint hubId, HubTiming timing)
+        {
+            var assembly = Assembly.GetExecutingAssembly();
             var deviceType = assembly.GetTypes().FirstOrDefault(t =>
             {
                 var attr = t.GetCustomAttribute<HubIDAttribute>();
                 if (attr == null) return false;
                 if (attr.ID != hubId) return false;
-                return t.IsClass && !t.IsAbstract && typeof(HubConnection).IsAssignableFrom(t);
+                return t.IsClass && !t.IsAbstract && typeof(OnixHub).IsAssignableFrom(t);
             }) ?? throw new ArgumentException($"Hub ID not supported {hubId}");
-            HubConnection? hub = null;
 
+            // NB: Opening the context throws the ONI error itself (for example,
+            // when another program holds the host index), which is the message
+            // the user needs to see.
+            var registers = openRegisters();
+            OnixHub hub;
             try
             {
-                hub = Activator.CreateInstance(deviceType, [driver, index, portIndex]) as HubConnection
-                ?? throw new ArgumentException($"Unknown error initializating hub id {hubId}");
-            
-                await hub.Init();
-                if (hub.HubId != hubId)
+                hub = (OnixHub)Activator.CreateInstance(deviceType, [new OnixPort(registers, portIndex, timing)])!;
+            }
+            catch (Exception e)
+            {
+                registers.Dispose();
+                if (e is TargetInvocationException { InnerException: Exception inner })
                 {
-
-                    throw new ArgumentException($"Invalid Hub detected. Expected {hubId}, Reported {hub.HubId}");
+                    throw inner;
                 }
-            }
-            catch (TargetInvocationException e)
-            {
-                hub?.Dispose(); // This should always be null in this case, but just in case
-                throw e.InnerException ?? e;
-            }
-            catch (Exception)
-            {
-                hub?.Dispose();
                 throw;
             }
-            return hub;
 
+            return await InitOrDisposeAsync(hub, () =>
+            {
+                if (hub.HubId != hubId)
+                {
+                    throw new ArgumentException($"Invalid Hub detected. Expected {hubId}, Reported {hub.HubId}");
+                }
+            });
         }
 
-        public static async Task<HubConnection> CreateFromVoltageAsync(string driver, int index, int portIndex, double voltage)
+        public static Task<OnixHub> CreateFromVoltageAsync(string driver, int index, int portIndex, double voltage)
         {
-            HubConnection hub = new HubFixedVoltage(driver, index, portIndex, voltage);
+            return CreateFromVoltageAsync(() => new OniRegisterAccess(driver, index), portIndex, voltage, HubTiming.Default);
+        }
+
+        internal static Task<OnixHub> CreateFromVoltageAsync(Func<IRegisterAccess> openRegisters, int portIndex, double voltage, HubTiming timing)
+        {
+            return InitOrDisposeAsync(new OnixHubFixedVoltage(new OnixPort(openRegisters(), portIndex, timing), voltage), () => { });
+        }
+
+        static async Task<OnixHub> InitOrDisposeAsync(OnixHub hub, Action validate)
+        {
             try
             {
                 await hub.Init();
+                validate();
             }
             catch (Exception)
             {

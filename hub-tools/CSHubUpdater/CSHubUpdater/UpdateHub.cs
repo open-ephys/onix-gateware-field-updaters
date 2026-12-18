@@ -93,7 +93,7 @@ namespace CSHubUpdater
             UseWaitCursor = true;
             try
             {
-                hub = await HubConnection.CreateFromHubInfoAsync("riffa", 0, portIndex, bitfile.HubId);
+                hub = await OnixHub.CreateFromHubInfoAsync("riffa", 0, portIndex, bitfile.HubId);
                 //hub = await VirtualHubTest.CreateFromHubInfoAsync("riffa", 0, portIndex, bitfile.HubId);
                 if (hub.HwRevision != bitfile.HwRevision)
                 {
