@@ -20,7 +20,6 @@ dist/
 .idea/
 *.suo
 *.user
-!hub-tools/OnixHubUpdater/OnixHubUpdater/OnixHubUpdater.csproj.user
 *.VC.db
 *.VC.opendb
 ipch/

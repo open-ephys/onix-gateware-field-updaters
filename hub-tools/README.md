@@ -1,12 +1,11 @@
 ## Download
 
 Each [release](https://github.com/open-ephys/onix-gateware-field-updaters/releases)
-has two programs for 64-bit Windows, which run without installing anything:
-
-- `OnixHubUpdater.exe`: the hub updater, which writes firmware to a headstage.
-  It is a single file with .NET and liboni built in, so it is large (about
-  70 MB) and takes a moment to start the first time.
-- `bf_prep.exe`: prepares a firmware file for the updater.
+has `OnixHubUpdater.exe`, the hub updater, which writes firmware to a headstage.
+It runs on 64-bit Windows without installing anything. It is a single file with
+.NET and liboni built in, so it is large (about 70 MB) and takes a moment to
+start the first time. It is signed by Open Ephys, and so are the libraries it
+extracts when it starts.
 
 ## Usage
 
@@ -14,6 +13,9 @@ To prepare and update firmware updates to ONIX headstages and hubs, follow these
 steps:
 
 ### 1. Prepare your bitfile using `bf_prep`
+
+`bf_prep` is not part of the releases. Build it from `bf_prep/bf_prep.sln`
+(Release, x64) with Visual Studio.
 
 ```
 bf_prep <hardware_id> <hardware_rev> <firmware_version> <input_bitfile> <output_file>
@@ -143,12 +145,15 @@ liboni can load its drivers.
 
 ### Making a release
 
-1. Run the [hardware test checklist](OnixHubUpdater/HARDWARE-TESTING.md) on a
-   build of the commit to release. CI's `hub-tools-x64` artifact has exes
-   built as a release's are, with version 0.0.0-dev.
-2. Tag the commit with the version and push the tag, for example
-   `git tag v1.2.3` and `git push origin v1.2.3`.
-3. CI builds and tests both programs, sets the updater's version from the tag
-   (it shows in the title bar), and attaches `OnixHubUpdater.exe` and
-   `bf_prep.exe` to a draft release for the tag.
-4. Check the draft release and its notes on GitHub, then publish it.
+1. Run the CI workflow (Build) manually, from the Actions tab, on the commit to
+   release. Its `OnixHubUpdater-signed` artifact (kept for 7 days) is the exe
+   built and signed as a release's is, with version 0.0.0-dev.
+2. Run the [hardware test checklist](OnixHubUpdater/HARDWARE-TESTING.md) with
+   that exe.
+3. Tag the commit with the version and push the tag, for example
+   `git tag v1.2.3` and `git push origin v1.2.3`. The commit must be on `main`.
+4. CI builds and tests the updater, sets its version from the tag (it shows in
+   the title bar), signs it, and attaches `OnixHubUpdater.exe` to a draft
+   release for the tag.
+5. Check the draft release and its notes on GitHub, then publish it.
+
