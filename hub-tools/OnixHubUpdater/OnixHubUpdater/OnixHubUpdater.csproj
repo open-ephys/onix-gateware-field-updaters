@@ -18,6 +18,7 @@
          would append. -->
     <Version>0.0.0-dev</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>oe-logo-only-color_a.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- The portable build: a self-contained, single-file publish for win-x64
@@ -41,6 +42,10 @@
     <!-- NB: clroni copies its native DLLs to the build output but not to the
          publish output, so publish them here -->
     <None Include="$(Pkgclroni)\build\native\bin\x64\*.dll" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="oe-logo-only-color_a.ico" />
   </ItemGroup>
 
   <ItemGroup>
