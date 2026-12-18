@@ -137,6 +137,76 @@ namespace CSHubUpdater
         }
 
         /// <summary>
+        /// How long the link test runs: longer for a hub without a backup
+        /// image, which may need to be returned for repair if a write fails.
+        /// </summary>
+        protected internal int LinkTestMs => HasBackupImage ? Timing.LinkTestMs : Timing.StrictLinkTestMs;
+
+        static readonly HubRegisterAddress[] ConstantRegisters =
+        [
+            HubRegisterAddress.HWID,
+            HubRegisterAddress.HWREV,
+            HubRegisterAddress.FWVER,
+            HubRegisterAddress.SAFEVER,
+        ];
+
+        // NB: Reads only. No register common to all hubs is safe to write, so
+        // the test cannot check writes.
+        public Task<LinkTestResult> TestLink(IProgress<TimeSpan>? remaining = null)
+        {
+            return Task.Run(() =>
+            {
+                var duration = TimeSpan.FromMilliseconds(LinkTestMs);
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                long operations = 0;
+
+                uint Read(HubRegisterAddress address)
+                {
+                    operations++;
+                    return registers.ReadRegister(hubDeviceAddr, (uint)address);
+                }
+
+                try
+                {
+                    var constants = ConstantRegisters.Select(Read).ToArray();
+                    var reportEvery = TimeSpan.FromMilliseconds(250);
+                    var lastReport = -reportEvery;
+                    while (timer.Elapsed < duration)
+                    {
+                        operations++;
+                        if (!CheckLinkState())
+                        {
+                            throw new IOException("The link lost lock.");
+                        }
+
+                        for (int i = 0; i < ConstantRegisters.Length; i++)
+                        {
+                            var value = Read(ConstantRegisters[i]);
+                            if (value != constants[i])
+                            {
+                                throw new IOException($"Hub register {ConstantRegisters[i]} read 0x{value:X8}, " +
+                                    $"not 0x{constants[i]:X8}.");
+                            }
+                        }
+
+                        if (timer.Elapsed - lastReport >= reportEvery)
+                        {
+                            lastReport = timer.Elapsed;
+                            remaining?.Report(duration > timer.Elapsed ? duration - timer.Elapsed : TimeSpan.Zero);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    throw new LinkTestException($"The link failed after {timer.Elapsed.TotalSeconds:0.0} s and {operations} " +
+                        $"register operations: {ex.Message}", ex);
+                }
+
+                return new LinkTestResult(timer.Elapsed, operations);
+            });
+        }
+
+        /// <summary>
         /// The highest port voltage the updater applies. The port controller can
         /// apply up to 11 V, more than some headstages can take.
         /// </summary>

@@ -21,5 +21,18 @@ namespace CSHubUpdater
         /// giving up.
         /// </summary>
         public virtual int ProgrammerTimeoutMs => 5000;
+
+        /// <summary>
+        /// How long the link test runs before a write to a hub with a backup
+        /// image.
+        /// </summary>
+        public virtual int LinkTestMs => 5000;
+
+        /// <summary>
+        /// How long the link test runs before a write to a hub without a
+        /// backup image, which may need to be returned for repair if the write
+        /// fails.
+        /// </summary>
+        public virtual int StrictLinkTestMs => 10000;
     }
 }
