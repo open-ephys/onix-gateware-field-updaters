@@ -19,9 +19,11 @@
 * File usage:
 * bf_prep <hardware_id> <hardware_rev> <firmware_version> <input_bitfile> <output_file>
 * 
-* hardware_id, hardware_rev and firmware_version in hex format 
-* Example:
-* bf_prep 0002 0103 0002 bifile.rpd
+* hardware_id, hardware_rev and firmware_version in hex format. hardware_rev
+* is the exact revision the firmware is for: the hub updater writes the file
+* only to a headstage with that revision.
+* Example, firmware 0.5 for revision 2.0 of Headstage Rhs2116 (hardware ID 4):
+* bf_prep 0004 0200 0005 headstage_rhs2116.bit headstage_rhs2116.onix
 ********************************************************/
 
 #include <stdlib.h>

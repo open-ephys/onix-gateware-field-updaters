@@ -3,29 +3,37 @@ name: Build
 on:
   push:
     branches: [main]
-    # A tag such as v1.2.3 also makes a draft release, see the release job
+    # A tag such as v1.2.3 also makes a signed draft release, see the sign and
+    # release jobs
     tags: ['v*']
   pull_request:
+  # A manual run also builds and signs the updater, into a temporary artifact,
+  # without a release (see the sign job)
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# NB: Actions are pinned to commits, because the sign job can reach the signing
+# key and the release job can write to the repository. The comment gives the
+# version.
+
 jobs:
   hub-tools:
-    # Pinned rather than windows-latest so the image only changes on purpose.
-    # It has the v143 (MSVC 14.44) toolset that bf_prep uses.
+    # Pinned rather than windows-latest so the image only changes on purpose
     runs-on: windows-2025-vs2026
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.x
 
-      - uses: microsoft/setup-msbuild@v3
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
 
       - name: Build bf_prep
+        # For the round-trip tests only: bf_prep is internal to Open Ephys, so
+        # it is neither uploaded nor released
         run: msbuild hub-tools/bf_prep/bf_prep.sln /p:Configuration=Release /p:Platform=x64 /m /nologo
 
       - name: Build hub updater
@@ -38,43 +46,181 @@ jobs:
           BF_PREP_PATH: ${{ github.workspace }}\hub-tools\bf_prep\x64\Release\bf_prep.exe
         run: dotnet test hub-tools/OnixHubUpdater/OnixHubUpdater.sln -c Release --no-build --logger "trx" --results-directory TestResults
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-results
           path: TestResults/
 
       - name: Publish portable hub updater
-        # A single self-contained exe that needs no .NET install. Release tags
-        # set its version: v1.2.3 is 1.2.3.
-        shell: bash
-        run: |
-          version_args=()
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version_args=("-p:Version=${GITHUB_REF_NAME#v}")
-          fi
-          dotnet publish hub-tools/OnixHubUpdater/OnixHubUpdater/OnixHubUpdater.csproj -c Release \
-            -r win-x64 --self-contained true -p:PublishSingleFile=true "${version_args[@]}" -o dist
-          cp hub-tools/bf_prep/x64/Release/bf_prep.exe dist/
+        # A single self-contained exe that needs no .NET install. Unsigned: the
+        # sign job makes the signed one.
+        run: >
+          dotnet publish hub-tools/OnixHubUpdater/OnixHubUpdater/OnixHubUpdater.csproj -c Release
+          -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hub-tools-x64
           if-no-files-found: error
-          path: |
-            dist/OnixHubUpdater.exe
-            dist/bf_prep.exe
+          path: dist/OnixHubUpdater.exe
+
+  sign:
+    # Release tags and manual runs only. The code-signing environment holds the
+    # Azure Key Vault configuration, and its deployment rules decide which
+    # branches and tags may use it.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: hub-tools
+    runs-on: windows-2025-vs2026
+    environment: code-signing
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: hub-tools/OnixHubUpdater/OnixHubUpdater/OnixHubUpdater.csproj
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check release ref
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          # Releases must come from a commit that is already on main
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME is not part of main. Releases must come from main"
+            exit 1
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Azure login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Install AzureSignTool
+        shell: pwsh
+        run: |
+          dotnet tool install --global AzureSignTool --version 7.0.1
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Prepare
+        # NB: Packages go to a folder of this job only, because the next steps
+        # sign clroni's files in place there. Release tags set the version:
+        # v1.2.3 is 1.2.3; manual runs keep the project's 0.0.0-dev.
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0-dev' }
+          [xml]$project = Get-Content $env:PROJECT
+          $clroni = ($project.Project.ItemGroup.PackageReference | Where-Object { $_.Include -eq 'clroni' }).Version
+          if (-not $clroni) { Write-Error "No clroni PackageReference in $env:PROJECT"; exit 1 }
+          "NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CLRONI_VERSION=$clroni" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Restore
+        run: dotnet restore ${{ env.PROJECT }} -r win-x64
+
+      - name: Sign clroni and liboni
+        # NB: Signs the package's files in place, before the build bundles
+        # them: clroni.dll, liboni.dll, every ONI driver and riffa.dll. -s skips
+        # files that are already signed, so once clroni's own releases are
+        # signed, this step signs nothing and needs no change.
+        shell: pwsh
+        env:
+          AZURE_KEY_VAULT_URL: ${{ vars.AZURE_KEY_VAULT_URL }}
+          AZURE_KEY_VAULT_CERTIFICATE: ${{ vars.AZURE_KEY_VAULT_CERTIFICATE }}
+        run: |
+          $package = Join-Path $env:NUGET_PACKAGES "clroni\$env:CLRONI_VERSION"
+          $files = @(Join-Path $package 'lib\net8.0\clroni.dll') +
+            @(Get-ChildItem (Join-Path $package 'build\native\bin\x64') -Filter *.dll | ForEach-Object FullName)
+          $files | Set-Content "$env:RUNNER_TEMP\signed-files.txt"
+          $files | Set-Content "$env:RUNNER_TEMP\to-sign.txt"
+          Get-Content "$env:RUNNER_TEMP\to-sign.txt"
+          AzureSignTool sign -kvu $env:AZURE_KEY_VAULT_URL -kvc $env:AZURE_KEY_VAULT_CERTIFICATE -kvm `
+            -fd sha256 -tr http://timestamp.digicert.com -td sha256 `
+            -d "ONIX Hub Updater" -du https://open-ephys.org -s -v -ifl "$env:RUNNER_TEMP\to-sign.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build hub updater
+        run: >
+          dotnet build ${{ env.PROJECT }} -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:Version=${{ env.APP_VERSION }} --no-restore
+
+      - name: Sign hub updater assembly
+        # NB: The obj copy is the one the publish bundles. The bin copy is
+        # signed too, so no unsigned copy of it is left.
+        shell: pwsh
+        env:
+          AZURE_KEY_VAULT_URL: ${{ vars.AZURE_KEY_VAULT_URL }}
+          AZURE_KEY_VAULT_CERTIFICATE: ${{ vars.AZURE_KEY_VAULT_CERTIFICATE }}
+        run: |
+          $files = 'obj', 'bin' | ForEach-Object {
+            Resolve-Path "hub-tools/OnixHubUpdater/OnixHubUpdater/$_/x64/Release/net8.0-windows/win-x64/OnixHubUpdater.dll" |
+              ForEach-Object Path
+          }
+          $files | Add-Content "$env:RUNNER_TEMP\signed-files.txt"
+          $files | Set-Content "$env:RUNNER_TEMP\to-sign.txt"
+          Get-Content "$env:RUNNER_TEMP\to-sign.txt"
+          AzureSignTool sign -kvu $env:AZURE_KEY_VAULT_URL -kvc $env:AZURE_KEY_VAULT_CERTIFICATE -kvm `
+            -fd sha256 -tr http://timestamp.digicert.com -td sha256 `
+            -d "ONIX Hub Updater" -du https://open-ephys.org -s -v -ifl "$env:RUNNER_TEMP\to-sign.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish portable hub updater
+        # NB: --no-build, so the publish bundles the signed files rather than
+        # building them again
+        run: >
+          dotnet publish ${{ env.PROJECT }} -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:Version=${{ env.APP_VERSION }} --no-build -o dist
+
+      - name: Sign hub updater
+        # NB: Last, because signing changes the exe
+        shell: pwsh
+        env:
+          AZURE_KEY_VAULT_URL: ${{ vars.AZURE_KEY_VAULT_URL }}
+          AZURE_KEY_VAULT_CERTIFICATE: ${{ vars.AZURE_KEY_VAULT_CERTIFICATE }}
+        run: |
+          $exe = Resolve-Path dist/OnixHubUpdater.exe | ForEach-Object Path
+          $exe | Add-Content "$env:RUNNER_TEMP\signed-files.txt"
+          AzureSignTool sign -kvu $env:AZURE_KEY_VAULT_URL -kvc $env:AZURE_KEY_VAULT_CERTIFICATE -kvm `
+            -fd sha256 -tr http://timestamp.digicert.com -td sha256 `
+            -d "ONIX Hub Updater" -du https://open-ephys.org -v $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check signatures
+        shell: pwsh
+        run: |
+          $signatures = Get-Content "$env:RUNNER_TEMP\signed-files.txt" | Get-AuthenticodeSignature
+          $signatures | Format-Table Status, @{ Label = 'Signer'; Expression = { $_.SignerCertificate.Subject } }, Path -AutoSize -Wrap
+          $invalid = $signatures | Where-Object { $_.Status -ne 'Valid' }
+          if ($invalid) { Write-Error "Some files are not properly signed"; exit 1 }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OnixHubUpdater-signed
+          if-no-files-found: error
+          # A manual run's artifact is only for testing
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 90 }}
+          path: dist/OnixHubUpdater.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: hub-tools
+    needs: sign
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: hub-tools-x64
+          name: OnixHubUpdater-signed
           path: dist
 
       - name: Create draft release
@@ -82,5 +228,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" dist/OnixHubUpdater.exe dist/bf_prep.exe
+          gh release create "$GITHUB_REF_NAME" dist/OnixHubUpdater.exe
           --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --generate-notes
