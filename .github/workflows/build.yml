@@ -3,9 +3,10 @@ name: Build
 on:
   push:
     branches: [main]
-    # A tag such as v1.2.3 also makes a signed draft release, see the sign and
-    # release jobs
-    tags: ['v*']
+    # A tag such as onix-hub-updater-v1.2.3 also makes a signed draft release of
+    # the hub updater, see the sign and release jobs. The prefix leaves room for
+    # other tools in this repository to have releases of their own.
+    tags: ['onix-hub-updater-v*']
   pull_request:
   # A manual run also builds and signs the updater, into a temporary artifact,
   # without a release (see the sign job)
@@ -69,7 +70,7 @@ jobs:
     # Release tags and manual runs only. The code-signing environment holds the
     # Azure Key Vault configuration, and its deployment rules decide which
     # branches and tags may use it.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/onix-hub-updater-v') || github.event_name == 'workflow_dispatch'
     needs: hub-tools
     runs-on: windows-2025-vs2026
     environment: code-signing
@@ -84,7 +85,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check release ref
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/onix-hub-updater-v')
         shell: bash
         run: |
           # Releases must come from a commit that is already on main
@@ -114,10 +115,13 @@ jobs:
       - name: Prepare
         # NB: Packages go to a folder of this job only, because the next steps
         # sign clroni's files in place there. Release tags set the version:
-        # v1.2.3 is 1.2.3; manual runs keep the project's 0.0.0-dev.
+        # onix-hub-updater-v1.2.3 is 1.2.3; manual runs keep the project's
+        # 0.0.0-dev.
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0-dev' }
+          $prefix = 'onix-hub-updater-v'
+          $version = if ($env:GITHUB_REF -like "refs/tags/$prefix*") { $env:GITHUB_REF_NAME.Substring($prefix.Length) } else { '0.0.0-dev' }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { Write-Error "$env:GITHUB_REF_NAME does not end in a version such as 1.2.3"; exit 1 }
           [xml]$project = Get-Content $env:PROJECT
           $clroni = ($project.Project.ItemGroup.PackageReference | Where-Object { $_.Include -eq 'clroni' }).Version
           if (-not $clroni) { Write-Error "No clroni PackageReference in $env:PROJECT"; exit 1 }
@@ -212,7 +216,7 @@ jobs:
           path: dist/OnixHubUpdater.exe
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/onix-hub-updater-v')
     needs: sign
     runs-on: ubuntu-latest
     permissions:
@@ -227,6 +231,14 @@ jobs:
         # A draft, so the release can be checked before it is published
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" dist/OnixHubUpdater.exe
-          --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --generate-notes
+        # NB: The notes start from the previous hub updater release, not from
+        # the last release of any tool
+        run: |
+          notes_start=()
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '[.[] | select(.tagName | startswith("onix-hub-updater-v"))][0].tagName // empty')
+          if [[ -n "$previous" ]]; then
+            notes_start=(--notes-start-tag "$previous")
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/OnixHubUpdater.exe --repo "$GITHUB_REPOSITORY" --draft \
+            --title "ONIX Hub Updater ${GITHUB_REF_NAME#onix-hub-updater-v}" --generate-notes "${notes_start[@]}"
